@@ -8,4 +8,5 @@ export interface Note {
   updatedAt?: Date | number
   categoryId?: string | null
   lastModified?: number
+  excerpt?: string
 }

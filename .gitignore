@@ -26,3 +26,10 @@ log/note-metadata.json
 log/server.err
 log/server.out
 log/server.pid
+
+# Multi-user runtime data & secrets
+/data/
+log/users.json
+log/sessions.json
+log/auth.json
+*.bak-*

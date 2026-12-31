@@ -90,7 +90,7 @@ const handleShareWithExpire = async (expireDays: number | null) => {
     const data = await response.json()
     
     if (response.ok && data.success) {
-      shareUrl.value = data.shareUrl || `${window.location.origin}/share/${data.shareId}`
+      shareUrl.value = `${window.location.origin}/share/${data.shareId}`
       showShareLinkDialog.value = true
     } else {
       alertMessage.value = data.error || '生成分享链接失败'
@@ -106,6 +106,8 @@ const handleShareWithExpire = async (expireDays: number | null) => {
 const handleShareLinkClose = () => {
   showShareLinkDialog.value = false
 }
+
+defineExpose({ handleShare })
 
 const handleAlertClose = () => {
   showAlert.value = false
@@ -185,9 +187,10 @@ const handleAlertClose = () => {
   background: transparent;
   text-align: left;
   font-family: inherit;
-  font-size: 18px;
-  font-weight: 600;
-  color: #000000;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: #111111;
   line-height: 1.3;
 }
 
@@ -199,12 +202,12 @@ const handleAlertClose = () => {
 
 .note-actions__meta-item {
   font-size: 13px;
-  color: #6b7280;
+  color: #6f6f6a;
 }
 
 .note-actions__meta-divider {
   font-size: 13px;
-  color: #d1d5db;
+  color: #d9d9d3;
 }
 
 .note-actions__buttons {
@@ -216,10 +219,10 @@ const handleAlertClose = () => {
 .note-actions__button {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   padding: 8px 16px;
-  border: none;
-  border-radius: 6px;
+  border: 1px solid transparent;
+  border-radius: 999px;
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
@@ -237,42 +240,37 @@ const handleAlertClose = () => {
 }
 
 .note-actions__button--edit:hover {
-  background-color: var(--primary-dark);
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-sm);
+  background-color: #2b2b28;
 }
 
 .note-actions__button--save {
-  background-color: #10b981;
+  background-color: #111111;
   color: #ffffff;
 }
 
 .note-actions__button--save:hover {
-  background-color: #059669;
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-sm);
+  background-color: #2b2b28;
 }
 
 .note-actions__button--delete {
-  background-color: #ef4444;
-  color: #ffffff;
+  background-color: #ffffff;
+  border-color: #e5e5e0;
+  color: #b42318;
 }
 
 .note-actions__button--delete:hover {
-  background-color: #dc2626;
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-sm);
+  background-color: #fef3f2;
+  border-color: #f5d6d2;
 }
 
 .note-actions__button--share {
-  background-color: #3b82f6;
-  color: #ffffff;
+  background-color: #ffffff;
+  border-color: #e5e5e0;
+  color: #111111;
 }
 
 .note-actions__button--share:hover {
-  background-color: #2563eb;
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-sm);
+  background-color: #f0f0ee;
 }
 
 @media (max-width: 768px) {

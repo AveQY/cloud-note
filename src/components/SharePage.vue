@@ -17,6 +17,7 @@ const markdownContent = ref('')
 const content = ref('')
 const contentBodyRef = ref<HTMLElement | null>(null)
 const mainContainerRef = ref<HTMLElement | null>(null)
+const lightboxSrc = ref<string | null>(null)
 
 const md = new MarkdownIt({
   html: true,
@@ -95,9 +96,29 @@ const addCopyButtons = () => {
   })
 }
 
+const enhanceRendered = () => {
+  if (!contentBodyRef.value) return
+  contentBodyRef.value.querySelectorAll('table').forEach((table) => {
+    if (table.parentElement?.classList.contains('table-wrap')) return
+    const wrap = document.createElement('div')
+    wrap.className = 'table-wrap'
+    table.parentNode?.insertBefore(wrap, table)
+    wrap.appendChild(table)
+  })
+}
+
+const handleContentClick = (e: MouseEvent) => {
+  const target = e.target as HTMLElement
+  if (target.tagName === 'IMG') {
+    const src = (target as HTMLImageElement).src
+    if (src) lightboxSrc.value = src
+  }
+}
+
 watch(content, () => {
   nextTick(() => {
     addCopyButtons()
+    enhanceRendered()
   })
 })
 
@@ -133,8 +154,11 @@ onMounted(() => {
         showLeftToggle
       />
       <div class="share-page__wrapper">
-        <div class="share-page__body preview-content" ref="contentBodyRef" v-html="content"></div>
+        <div class="share-page__body preview-content" ref="contentBodyRef" v-html="content" @click="handleContentClick"></div>
       </div>
+    </div>
+    <div v-if="lightboxSrc" class="note-lightbox" role="dialog" aria-label="图片预览" @click="lightboxSrc = null">
+      <img :src="lightboxSrc" alt="放大预览" />
     </div>
   </div>
 </template>
@@ -157,13 +181,13 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   gap: 16px;
-  color: #9ca3af;
+  color: #a3a39d;
 }
 
 .share-page__loading-icon,
 .share-page__error-icon {
-  width: 80px;
-  height: 80px;
+  width: 44px;
+  height: 44px;
   margin-bottom: var(--spacing-md);
   opacity: 0.5;
 }
@@ -183,15 +207,15 @@ onMounted(() => {
 }
 
 .share-page__error-icon {
-  color: #ef4444;
+  color: #d92d20;
   animation: none;
 }
 
 .share-page__loading p,
 .share-page__error p {
-  font-size: 18px;
+  font-size: 15px;
   margin: 0;
-  color: #6b7280;
+  color: #6f6f6a;
 }
 
 .share-page__content {
@@ -207,7 +231,7 @@ onMounted(() => {
   overflow-y: auto;
   overflow-x: hidden;
   width: 100%;
-  padding: 60px 80px;
+  padding: 44px 24px;
   animation: fadeIn 0.3s ease;
   box-sizing: border-box;
   -ms-overflow-style: none;
@@ -237,8 +261,7 @@ onMounted(() => {
 
 @media (max-width: 768px) {
   .share-page__wrapper {
-    padding: 40px 24px;
-    padding-left: 24px;
+    padding: 24px 8px;
   }
 }
 </style>

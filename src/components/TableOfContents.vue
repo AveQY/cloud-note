@@ -407,7 +407,7 @@ const renderHeadingItem = (heading: Heading, index: number) => {
   bottom: 24px;
   width: 56px;
   height: 56px;
-  background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%);
+  background: #111111;
   border: none;
   border-radius: 50%;
   cursor: pointer;
@@ -478,7 +478,7 @@ const renderHeadingItem = (heading: Heading, index: number) => {
   align-items: center;
   justify-content: space-between;
   padding: 16px 20px;
-  background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%);
+  background: #111111;
   color: #ffffff;
   flex-shrink: 0;
 }
@@ -495,7 +495,7 @@ const renderHeadingItem = (heading: Heading, index: number) => {
 .toc--fixed-left .toc-item__link {
   padding: 10px 20px;
   font-size: 14px;
-  color: #6b7280;
+  color: #6f6f6a;
   cursor: pointer;
   transition: all 0.2s ease;
   border-left: 3px solid transparent;
@@ -504,7 +504,7 @@ const renderHeadingItem = (heading: Heading, index: number) => {
 }
 
 .toc--fixed-left .toc-item__link:hover {
-  background: #f3f4f6;
+  background: #f0f0ee;
   color: var(--primary-color);
 }
 
@@ -531,7 +531,7 @@ const renderHeadingItem = (heading: Heading, index: number) => {
 .toc--left-toggle .toc-item__link {
   padding: 10px 20px;
   font-size: 14px;
-  color: #6b7280;
+  color: #6f6f6a;
   cursor: pointer;
   transition: all 0.2s ease;
   border-left: 3px solid transparent;
@@ -540,7 +540,7 @@ const renderHeadingItem = (heading: Heading, index: number) => {
 }
 
 .toc--left-toggle .toc-item__link:hover {
-  background: #f3f4f6;
+  background: #f0f0ee;
   color: var(--primary-color);
 }
 
@@ -597,7 +597,7 @@ const renderHeadingItem = (heading: Heading, index: number) => {
 }
 
 .toc__content::-webkit-scrollbar-track {
-  background: #f1f1f1;
+  background: #f0f0ee;
 }
 
 .toc__content::-webkit-scrollbar-thumb {
@@ -630,7 +630,7 @@ const renderHeadingItem = (heading: Heading, index: number) => {
 .toc-item__link {
   padding: 10px 20px;
   font-size: 14px;
-  color: #6b7280;
+  color: #6f6f6a;
   cursor: pointer;
   transition: all 0.2s ease;
   border-left: 3px solid transparent;
@@ -639,12 +639,12 @@ const renderHeadingItem = (heading: Heading, index: number) => {
 }
 
 .toc-item__link:hover {
-  background: #f3f4f6;
+  background: #f0f0ee;
   color: var(--primary-color);
 }
 
 .toc-item__link--active {
-  background: #f0fdf4;
+  background: #f0f0ee;
   color: var(--primary-color);
   border-left-color: var(--primary-color);
   font-weight: 500;
@@ -653,7 +653,7 @@ const renderHeadingItem = (heading: Heading, index: number) => {
 .toc__empty {
   padding: 40px 20px;
   text-align: center;
-  color: #9ca3af;
+  color: #a3a39d;
   font-size: 14px;
 }
 

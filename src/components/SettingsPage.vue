@@ -52,22 +52,37 @@
       </div>
       <div class="settings-page__list-container">
         <section class="settings-page__section">
-          <h2 class="settings-page__section-title">账户安全</h2>
+          <h2 class="settings-page__section-title">当前账号</h2>
         </section>
-        <div class="settings-page__list-item" @click="showResetPassword = true">
+        <div class="settings-page__list-item settings-page__list-item--google">
           <div class="settings-page__list-item-left">
-            <div class="settings-page__list-item-icon-wrapper settings-page__list-item-icon-wrapper--red">
-              <svg class="settings-page__list-item-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" stroke="currentColor" stroke-width="2"/>
-                <path d="M7 11V7C7 5.67392 7.52678 4.40215 8.46447 3.46447C9.40215 2.52678 10.6739 2 12 2C13.3261 2 14.5979 2.52678 15.5355 3.46447C16.4732 4.40215 17 5.67392 17 7V11" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
+            <img v-if="currentUser?.picture" :src="currentUser.picture" alt="" class="settings-page__avatar" referrerpolicy="no-referrer" />
+            <div v-else class="settings-page__list-item-icon-wrapper">
+              <span class="settings-page__google-g">G</span>
             </div>
-            <span class="settings-page__list-item-label">修改账号密码</span>
+            <div class="settings-page__google-text">
+              <span class="settings-page__list-item-label">{{ currentUser?.name || 'Google 账号' }}</span>
+              <span class="settings-page__google-status">{{ currentUser ? `${currentUser.email}${currentUser.role === 'admin' ? ' · 管理员' : ''}` : '加载中…' }}</span>
+            </div>
           </div>
-          <svg class="settings-page__list-item-arrow" viewBox="0 0 24 24" fill="none">
-            <path d="M9 18L15 12L9 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
         </div>
+        <div class="settings-page__list-item settings-page__list-item--google">
+          <div class="settings-page__list-item-left">
+            <div class="settings-page__list-item-icon-wrapper">
+              <svg class="settings-page__list-item-icon" viewBox="0 0 24 24" fill="none"><rect x="3" y="11" width="18" height="11" rx="2" stroke="currentColor" stroke-width="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4" stroke="currentColor" stroke-width="2"/></svg>
+            </div>
+            <div class="settings-page__google-text">
+              <span class="settings-page__list-item-label">备用密码</span>
+              <span class="settings-page__google-status">{{ currentUser?.hasPassword ? '已设置，可用邮箱+密码登录' : '未设置，设置后可用邮箱+密码登录' }}</span>
+            </div>
+          </div>
+          <button class="settings-page__google-unbind" @click="showSetPassword = !showSetPassword">{{ currentUser?.hasPassword ? '修改' : '设置' }}</button>
+        </div>
+        <form v-if="showSetPassword" class="settings-page__pwform" @submit.prevent="submitSetPassword">
+          <input v-model="newBackupPassword" type="password" placeholder="新密码，至少 10 位" autocomplete="new-password" />
+          <input v-model="confirmBackupPassword" type="password" placeholder="再输入一次" autocomplete="new-password" />
+          <button type="submit" :disabled="settingPassword">{{ settingPassword ? '保存中…' : '保存备用密码' }}</button>
+        </form>
         <div class="settings-page__list-item settings-page__list-item--logout" @click="confirmLogout">
           <div class="settings-page__list-item-left">
             <div class="settings-page__list-item-icon-wrapper settings-page__list-item-icon-wrapper--danger">
@@ -99,8 +114,8 @@
     <ConfirmDialog
       :show="showRestoreSuccess"
       title="数据已恢复"
-      message="备份中包含登录等数据文件，请重新登录后使用。"
-      confirm-text="去登录"
+      message="数据已恢复到当前账号。"
+      confirm-text="确定"
       cancel-text="取消"
       type="warning"
       @confirm="handleRestoreSuccessConfirm"
@@ -124,42 +139,11 @@
       type="info"
       @confirm="showAlert = false"
     />
-    <Transition name="dialog-fade">
-      <div v-if="showResetPassword" class="reset-password-overlay">
-        <div class="reset-password-dialog" @click.stop>
-          <div class="reset-password__header">
-            <h2 class="reset-password__title">修改账号密码</h2>
-            <button class="reset-password__close" @click="closeResetPassword">
-              <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                <path d="M6 6L18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-              </svg>
-            </button>
-          </div>
-          <div class="reset-password__content">
-            <p v-if="resetSuccessMsg" class="reset-password__success">{{ resetSuccessMsg }}</p>
-            <p v-if="resetErrorMsg" class="reset-password__error">{{ resetErrorMsg }}</p>
-            <div class="reset-password__field">
-              <label class="reset-password__label">新密码</label>
-              <input v-model="newPassword" type="password" class="reset-password__input" placeholder="请输入新密码" :disabled="isResetting" />
-            </div>
-            <div class="reset-password__field">
-              <label class="reset-password__label">确认新密码</label>
-              <input v-model="confirmPassword" type="password" class="reset-password__input" placeholder="请再次输入新密码" :disabled="isResetting" />
-            </div>
-            <div class="reset-password__actions">
-              <button class="reset-password__btn reset-password__btn--cancel" :disabled="isResetting" @click="closeResetPassword">取消</button>
-              <button class="reset-password__btn reset-password__btn--confirm" :disabled="isResetting" @click="submitResetPassword">{{ isResetting ? '提交中...' : '保存' }}</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </Transition>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import ConfirmDialog from './ConfirmDialog.vue'
 import AlertDialog from './AlertDialog.vue'
@@ -168,12 +152,6 @@ const router = useRouter()
 
 const isUploading = ref(false)
 const fileInputRef = ref<HTMLInputElement | null>(null)
-const showResetPassword = ref(false)
-const resetErrorMsg = ref('')
-const resetSuccessMsg = ref('')
-const newPassword = ref('')
-const confirmPassword = ref('')
-const isResetting = ref(false)
 const showAlert = ref(false)
 const alertTitle = ref('提示')
 const alertMessage = ref('')
@@ -182,6 +160,38 @@ const showRestoreConflict = ref(false)
 const restoreConflictMessage = ref('')
 const pendingRestoreFile = ref<File | null>(null)
 const showLogoutConfirm = ref(false)
+const currentUser = ref<{ id: string; email: string; name: string; picture: string; role: string; hasPassword?: boolean } | null>(null)
+const showSetPassword = ref(false)
+const newBackupPassword = ref('')
+const confirmBackupPassword = ref('')
+const settingPassword = ref(false)
+const submitSetPassword = async () => {
+  if (newBackupPassword.value.length < 10) { alertTitle.value = '密码太短'; alertMessage.value = '备用密码至少 10 位'; showAlert.value = true; return }
+  if (newBackupPassword.value !== confirmBackupPassword.value) { alertTitle.value = '两次输入不一致'; alertMessage.value = '请重新输入'; showAlert.value = true; return }
+  settingPassword.value = true
+  try {
+    const r = await fetch('/api/auth/password/set', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: newBackupPassword.value })
+    })
+    const data = await r.json()
+    if (r.ok && data.success) {
+      if (currentUser.value) currentUser.value.hasPassword = true
+      showSetPassword.value = false
+      newBackupPassword.value = ''; confirmBackupPassword.value = ''
+      alertTitle.value = '已设置'; alertMessage.value = '备用密码已保存，之后可用邮箱+密码登录'
+    } else { alertTitle.value = '设置失败'; alertMessage.value = data.message || '请重试' }
+  } catch { alertTitle.value = '设置失败'; alertMessage.value = '请重试' }
+  settingPassword.value = false
+  showAlert.value = true
+}
+
+onMounted(async () => {
+  try {
+    const res = await fetch('/api/me')
+    if (res.ok) currentUser.value = (await res.json()).user || null
+  } catch {}
+})
 
 const backupNotes = async (type: string) => {
   try {
@@ -273,16 +283,9 @@ const cancelRestoreOverwrite = () => {
   if (fileInputRef.value) fileInputRef.value.value = ''
 }
 
-const handleRestoreSuccessConfirm = async () => {
+const handleRestoreSuccessConfirm = () => {
   showRestoreSuccess.value = false
-  try {
-    await fetch('/api/logout', { method: 'POST' })
-  } catch {}
-  localStorage.removeItem('isLoggedIn')
-  localStorage.removeItem('username')
-  localStorage.removeItem('loginTime')
-  localStorage.removeItem('expireTime')
-  router.push('/login')
+  router.push('/')
 }
 
 const confirmLogout = () => {
@@ -295,55 +298,11 @@ const handleLogoutConfirm = async () => {
     await fetch('/api/logout', { method: 'POST' })
   } catch {}
   localStorage.removeItem('isLoggedIn')
-  localStorage.removeItem('username')
   localStorage.removeItem('loginTime')
   localStorage.removeItem('expireTime')
   router.push('/login')
 }
 
-const submitResetPassword = async () => {
-  resetErrorMsg.value = ''
-  resetSuccessMsg.value = ''
-
-  if (!newPassword.value) {
-    resetErrorMsg.value = '请输入新密码'
-    return
-  }
-  if (newPassword.value !== confirmPassword.value) {
-    resetErrorMsg.value = '两次输入的新密码不一致'
-    return
-  }
-
-  isResetting.value = true
-  try {
-    const response = await fetch('/api/update-login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ newPassword: newPassword.value })
-    })
-    const data = await response.json()
-    if (response.ok && data.success) {
-      resetSuccessMsg.value = data.message || '修改成功，请重新登录'
-      setTimeout(() => {
-        handleLogoutConfirm()
-      }, 1500)
-    } else {
-      resetErrorMsg.value = data.message || '修改失败'
-    }
-  } catch {
-    resetErrorMsg.value = '网络错误，请重试'
-  } finally {
-    isResetting.value = false
-  }
-}
-
-const closeResetPassword = () => {
-  showResetPassword.value = false
-  resetErrorMsg.value = ''
-  resetSuccessMsg.value = ''
-  newPassword.value = ''
-  confirmPassword.value = ''
-}
 </script>
 
 <style scoped>
@@ -357,9 +316,11 @@ const closeResetPassword = () => {
 }
 
 .settings-page__header {
-  padding: 20px 24px;
-  background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%);
-  color: #fff;
+  padding: 16px 24px;
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid #eeeeea;
+  color: #111111;
   flex-shrink: 0;
 }
 
@@ -370,11 +331,11 @@ const closeResetPassword = () => {
 }
 
 .settings-page__back {
-  width: 40px;
-  height: 40px;
-  background: rgba(255, 255, 255, 0.2);
-  border: none;
-  border-radius: 10px;
+  width: 38px;
+  height: 38px;
+  background: #ffffff;
+  border: 1px solid #e5e5e0;
+  border-radius: 999px;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -386,35 +347,35 @@ const closeResetPassword = () => {
 .settings-page__back svg {
   width: 20px;
   height: 20px;
-  color: #fff;
+  color: #111111;
 }
 
 .settings-page__back:hover {
-  background: rgba(255, 255, 255, 0.3);
-  transform: scale(1.05);
+  background: #f0f0ee;
 }
 
 .settings-page__title {
   margin: 0;
-  font-size: 20px;
-  font-weight: 600;
-  color: #fff;
-  letter-spacing: 0.5px;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #111111;
 }
 
 .settings-page__main {
   flex: 1;
   overflow-y: auto;
-  padding: 24px;
+  padding: 28px 20px 48px;
   -webkit-overflow-scrolling: touch;
 }
 
 .settings-page__list-container {
+  max-width: 720px;
+  margin: 0 auto 20px;
   background: #fff;
-  border-radius: var(--radius-md);
-  margin-bottom: 24px;
+  border: 1px solid #e5e5e0;
+  border-radius: 18px;
   overflow: hidden;
-  box-shadow: var(--shadow-sm);
 }
 
 .settings-page__section {
@@ -441,11 +402,11 @@ const closeResetPassword = () => {
   padding: 16px 20px;
   cursor: pointer;
   transition: background 0.2s ease;
-  border-top: 1px solid var(--border-color);
+  border-top: 1px solid #eeeeea;
 }
 
 .settings-page__list-item:hover {
-  background: var(--bg-color);
+  background: #f7f7f5;
 }
 
 .settings-page__list-item-left {
@@ -455,32 +416,32 @@ const closeResetPassword = () => {
 }
 
 .settings-page__list-item-icon-wrapper {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .settings-page__list-item-icon-wrapper--blue {
-  background: linear-gradient(135deg, #dbeafe, #bfdbfe);
-  color: #3b82f6;
+  background: #f0f0ee;
+  color: #111111;
 }
 
 .settings-page__list-item-icon-wrapper--green {
-  background: linear-gradient(135deg, #d1fae5, #a7f3d0);
-  color: #10b981;
+  background: #f0f0ee;
+  color: #3d3d3a;
 }
 
 .settings-page__list-item-icon-wrapper--red {
-  background: linear-gradient(135deg, #fee2e2, #fecaca);
-  color: #ef4444;
+  background: #fef3f2;
+  color: #d92d20;
 }
 
 .settings-page__list-item-icon-wrapper--danger {
-  background: linear-gradient(135deg, #fee2e2, #fecaca);
-  color: #ef4444;
+  background: #fef3f2;
+  color: #d92d20;
 }
 
 .settings-page__list-item-icon {
@@ -495,7 +456,7 @@ const closeResetPassword = () => {
 }
 
 .settings-page__list-item-label--danger {
-  color: #ef4444;
+  color: #d92d20;
 }
 
 .settings-page__list-item-arrow {
@@ -519,8 +480,8 @@ const closeResetPassword = () => {
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(4px);
+  background: rgba(17, 17, 17, 0.4);
+  backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -530,10 +491,10 @@ const closeResetPassword = () => {
 
 .reset-password-dialog {
   background: #fff;
-  border-radius: 20px;
+  border-radius: 24px;
   width: 100%;
   max-width: 400px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.14);
   overflow: hidden;
   animation: dialog-slide-up 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -553,16 +514,16 @@ const closeResetPassword = () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 20px 20px 16px;
-  background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%);
+  padding: 20px 20px 8px;
+  background: #ffffff;
 }
 
 .reset-password__title {
   margin: 0;
   font-size: 18px;
-  font-weight: 600;
-  color: #fff;
-  letter-spacing: 0.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #111111;
 }
 
 .reset-password__close {
@@ -605,7 +566,7 @@ const closeResetPassword = () => {
 }
 
 .reset-password__error {
-  color: #ff6b6b;
+  color: #d92d20;
   font-size: 14px;
   margin: 0 0 16px;
   padding: 12px;
@@ -633,19 +594,19 @@ const closeResetPassword = () => {
 .reset-password__input {
   width: 100%;
   padding: 14px 16px;
-  border: 2px solid #f0f0f0;
+  border: 2px solid #f0f0ee;
   border-radius: 12px;
   font-size: 15px;
   outline: none;
   transition: all 0.3s ease;
-  background: #fafafa;
+  background: #f7f7f5;
   box-sizing: border-box;
 }
 
 .reset-password__input:focus {
   border-color: var(--primary-color);
   background: #fff;
-  box-shadow: 0 0 0 4px rgba(81, 191, 111, 0.1);
+  box-shadow: 0 0 0 4px rgba(17, 17, 17, 0.1);
 }
 
 .reset-password__input:disabled {
@@ -679,7 +640,7 @@ const closeResetPassword = () => {
 }
 
 .reset-password__btn--cancel {
-  background: #f5f5f5;
+  background: #f0f0ee;
   color: #666;
 }
 
@@ -689,14 +650,14 @@ const closeResetPassword = () => {
 }
 
 .reset-password__btn--confirm {
-  background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%);
+  background: #111111;
   color: #fff;
-  box-shadow: 0 4px 12px rgba(81, 191, 111, 0.3);
+  box-shadow: 0 4px 12px rgba(17, 17, 17, 0.3);
 }
 
 .reset-password__btn--confirm:active:not(:disabled) {
   transform: scale(0.98);
-  box-shadow: 0 2px 8px rgba(81, 191, 111, 0.2);
+  box-shadow: 0 2px 8px rgba(17, 17, 17, 0.2);
 }
 
 .dialog-fade-enter-active,
@@ -731,4 +692,19 @@ const closeResetPassword = () => {
     max-width: 100%;
   }
 }
+
+.settings-page__avatar { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+.settings-page__google-g { font-weight: 600; font-size: 17px; color: #1d1d1f; }
+.settings-page__google-text { display: flex; flex-direction: column; gap: 2px; }
+.settings-page__google-status { font-size: 12.5px; color: #86868b; }
+.settings-page__google-btn { flex-shrink: 0; }
+.settings-page__google-unbind {
+  flex-shrink: 0; border: 1px solid #e5e5e0; background: #fff; color: #1d1d1f;
+  border-radius: 999px; padding: 6px 14px; font-size: 13px; cursor: pointer;
+}
+.settings-page__google-unbind:hover { background: #f7f7f5; }
+
+.settings-page__pwform { display: flex; flex-direction: column; gap: 10px; padding: 14px 18px; }
+.settings-page__pwform input { height: 44px; border: 1px solid #e5e5e0; border-radius: 12px; padding: 0 14px; font-size: 15px; background: #f7f7f5; outline: none; }
+.settings-page__pwform button { height: 44px; border: none; border-radius: 999px; background: #111111; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
 </style>

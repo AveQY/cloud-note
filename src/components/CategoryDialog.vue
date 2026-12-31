@@ -144,7 +144,8 @@ const currentCategoryName = computed(() => {
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(17, 17, 17, 0.4);
+  backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -202,7 +203,7 @@ const currentCategoryName = computed(() => {
 
 .category-dialog__current {
   padding: 10px 14px;
-  background: #f6f8fb;
+  background: #f7f7f5;
   border-radius: var(--radius-sm);
   font-size: 13px;
   color: var(--text-secondary);
@@ -238,7 +239,7 @@ const currentCategoryName = computed(() => {
 
 .category-dialog__item:hover {
   border-color: var(--primary-color);
-  background: #f6f8fb;
+  background: #f7f7f5;
 }
 
 .category-dialog__item.active {
@@ -273,7 +274,7 @@ const currentCategoryName = computed(() => {
 
 .category-dialog__create-button:hover {
   border-color: var(--primary-color);
-  background: #f6f8fb;
+  background: #f7f7f5;
 }
 
 .category-dialog__create-form {
@@ -296,7 +297,7 @@ const currentCategoryName = computed(() => {
 .category-dialog__input:focus {
   border-color: var(--primary-color);
   background: #ffffff;
-  box-shadow: 0 0 0 3px rgba(81, 191, 111, 0.1);
+  box-shadow: 0 0 0 3px rgba(17, 17, 17, 0.1);
 }
 
 .category-dialog__input::placeholder {
@@ -326,15 +327,15 @@ const currentCategoryName = computed(() => {
 }
 
 .category-dialog__mini-button--primary {
-  background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%);
+  background: #111111;
   color: #ffffff;
   border: none;
-  box-shadow: 0 2px 4px rgba(81, 191, 111, 0.2);
+  
 }
 
 .category-dialog__mini-button--primary:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 8px rgba(81, 191, 111, 0.3);
+  
+  
 }
 
 .category-dialog__footer {
@@ -349,7 +350,7 @@ const currentCategoryName = computed(() => {
   flex: 1;
   padding: 10px 24px;
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
   font-size: 15px;
   font-weight: 500;
   cursor: pointer;

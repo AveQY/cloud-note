@@ -28,6 +28,47 @@ const showAboutDialog = ref(false)
 const aboutContent = ref('')
 const activeHeadingId = ref('')
 const showMobileToc = ref(false)
+const foldersCollapsed = ref(false)
+const noteActionsRef = ref<InstanceType<typeof NoteActions> | null>(null)
+const categoryNames = ref<Record<string, string>>({})
+const username = ref('')
+const userPicture = ref('')
+const loadCurrentUser = async () => {
+  try {
+    const res = await fetch('/api/me')
+    if (res.ok) {
+      const user = (await res.json()).user
+      username.value = user?.name || user?.email || ''
+      userPicture.value = user?.picture || ''
+    }
+  } catch {}
+}
+
+const breadcrumbCategory = computed(() => {
+  const id = selectedNote.value?.categoryId
+  return (id && categoryNames.value[id]) || '全部笔记'
+})
+const docStats = computed(() => {
+  const text = (isEditing.value ? editingContent.value : currentNoteContent.value) || ''
+  const chars = text.replace(/[#>*`\-\[\]()!|\s]/g, '').length
+  return { chars, minutes: Math.max(1, Math.round(chars / 400)) }
+})
+const focusSearch = () => {
+  showSidebar.value = true
+  setTimeout(() => noteListRef.value?.focusSearch?.(), 60)
+}
+const railNotes = () => { showSidebar.value = true }
+const railShare = () => { if (selectedNote.value && !isEditing.value) noteActionsRef.value?.handleShare?.() }
+const loadCategoryNames = async () => {
+  try {
+    const res = await fetch('/api/categories')
+    if (!res.ok) return
+    const data = await res.json()
+    const map: Record<string, string> = {}
+    for (const c of data.categories || []) map[c.id] = c.name
+    categoryNames.value = map
+  } catch { /* 忽略 */ }
+}
 
 interface HeadingItem {
   id: string
@@ -335,6 +376,9 @@ const handleSave = async (content: string, isAutoSave: boolean = false) => {
     if (selectedNote.value) {
       selectedNote.value.updatedAt = savedAt
     }
+    // 保存成功后同步基准内容，自动保存后不再误判为未保存
+    initialEditContent.value = content
+    currentNoteContent.value = content
 
     // Only refresh key on manual save, not auto-save
     if (!isAutoSave && !showUnsavedDialog.value) {
@@ -401,6 +445,8 @@ const handleCloseAbout = () => {
   showAboutDialog.value = false
 }
 
+onMounted(() => { loadCategoryNames(); loadCurrentUser() })
+
 const menuItems = [
   {
     id: 'markdown',
@@ -420,66 +466,71 @@ const menuItems = [
 </script>
 
 <template>
-  <div class="home">
-    <aside
-      class="home__sidebar"
-      :class="{
-        'home__sidebar--hidden': !showSidebar && !selectedNote,
-        'home__sidebar--content-active': !showSidebar && !!selectedNote,
-        'home__sidebar--library': showSidebar && !selectedNote
-      }"
-    >
-      <!-- Note list view -->
-      <template v-if="showSidebar || !selectedNote">
-        <div class="home__sidebar-header">
-          <div class="home__title" @click="handleShowAbout">云笔记</div>
-          <DropdownMenu :items="menuItems" icon-type="dots" />
-        </div>
-        <NoteList
-          ref="noteListRef"
-          v-model:search-keyword="searchKeyword"
-          :selected-note="selectedNote"
-          @select="handleSelectNote"
-          @edit="handleEditNote"
-          @note-deleted="handleNoteDeleted"
-          @settings="goSettings"
-          @about="handleShowAbout"
-        />
-      </template>
-      <!-- Table of contents view (when a note is selected) -->
-      <template v-else>
-        <div class="home__sidebar-header home__sidebar-header--toc">
-          <button class="home__sidebar-back" @click="handleBackToList">
-            <svg class="home__sidebar-back-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M19 12H5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M12 19L5 12L12 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </button>
-          <span class="home__sidebar-toc-title">{{ isEditing && selectedNote ? selectedNote.title : '目录' }}</span>
-        </div>
-        <div class="home__toc-list">
-          <div v-if="headings.length === 0" class="home__toc-empty">暂无目录</div>
-          <template v-for="(heading, index) in headings" :key="index">
-            <div
-              v-if="heading.level <= 3"
-              class="home__toc-item"
-              :class="{
-                'home__toc-item--h2': heading.level === 2,
-                'home__toc-item--h3': heading.level === 3,
-                'home__toc-item--active': activeHeadingId === heading.id
-              }"
-          @click="showSidebar = false; scrollToHeading(heading.id)"
-            >
-              {{ heading.text }}
-            </div>
-          </template>
-        </div>
-      </template>
-    </aside>
-    <main class="home__main" :class="{ 'home__main--hidden': false, 'home__main--empty': false }">
+  <div
+    class="home"
+    :class="{
+      'home--has-note': !!selectedNote,
+      'home--folders-collapsed': foldersCollapsed,
+      'home--mobile-list': showSidebar || !selectedNote
+    }"
+  >
+    <!-- 1. 窄图标栏 -->
+    <nav class="rail" aria-label="主导航">
+      <button class="rail__logo" type="button" title="关于云笔记" @click="handleShowAbout">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 3h9l4 4v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 12h6M9 16h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <button class="rail__item rail__item--active" type="button" @click="railNotes">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 3h9l4 4v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 12h6M9 16h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <span>笔记</span>
+      </button>
+      <button class="rail__item" type="button" @click="focusSearch">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.7"/><path d="M16 16l4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <span>搜索</span>
+      </button>
+      <button class="rail__item" :class="{ 'rail__item--toggled': !foldersCollapsed }" :aria-pressed="!foldersCollapsed" type="button" title="展开/收起分类栏" @click="foldersCollapsed = !foldersCollapsed">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7a2 2 0 0 1 2-2h3.2l1.8 2H18a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        <span>分类</span>
+      </button>
+      <button class="rail__item" type="button" :disabled="!selectedNote || isEditing" title="分享当前笔记" @click="railShare">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12M12 3L8 7M12 3l4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 13v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <span>分享</span>
+      </button>
+      <div class="rail__spacer"></div>
+      <button class="rail__item" type="button" @click="goSettings">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="3.2" stroke="currentColor" stroke-width="1.7"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <span>设置</span>
+      </button>
+      <button class="rail__avatar" type="button" :title="username" @click="goSettings"><img v-if="userPicture" :src="userPicture" alt="" referrerpolicy="no-referrer" /><template v-else>{{ (username || '?').slice(0, 1).toUpperCase() }}</template></button>
+    </nav>
+
+    <!-- 2+3. 文件夹栏 + 笔记列表栏 -->
+    <section class="home__library">
+      <NoteList
+        ref="noteListRef"
+        v-model:search-keyword="searchKeyword"
+        :selected-note="selectedNote"
+        @select="handleSelectNote"
+        @edit="handleEditNote"
+        @note-deleted="handleNoteDeleted"
+        @settings="goSettings"
+        @about="handleShowAbout"
+      />
+    </section>
+
+    <!-- 4. 主内容区 -->
+    <main class="home__main">
       <div v-if="(selectedNote || route.params.noteId) && !isEditing" class="home__main-header">
+        <button class="home__back" type="button" aria-label="返回列表" @click="handleBackToList">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <nav v-if="selectedNote" class="home__crumbs" aria-label="面包屑">
+          <span>{{ breadcrumbCategory }}</span>
+          <span class="home__crumbs-sep">›</span>
+          <span class="home__crumbs-current">{{ selectedNote.title }}</span>
+        </nav>
         <NoteActions
           v-if="selectedNote"
+          ref="noteActionsRef"
           :is-editing="isEditing"
           :note="selectedNote"
           :content="currentNoteContent"
@@ -501,6 +552,52 @@ const menuItems = [
         @update:editing-content="editingContent = $event"
       />
     </main>
+
+    <!-- 5. 右侧大纲栏 -->
+    <aside v-if="selectedNote" class="home__outline" aria-label="大纲">
+      <div class="home__outline-title">大纲</div>
+      <div class="home__outline-list">
+        <div v-if="headings.length === 0" class="home__toc-empty">暂无目录</div>
+        <template v-for="(heading, index) in headings" :key="index">
+          <button
+            v-if="heading.level <= 3"
+            type="button"
+            class="home__outline-item"
+            :class="{
+              'home__outline-item--h2': heading.level === 2,
+              'home__outline-item--h3': heading.level === 3,
+              'home__outline-item--active': activeHeadingId === heading.id
+            }"
+            @click="scrollToHeading(heading.id)"
+          >{{ heading.text }}</button>
+        </template>
+      </div>
+      <footer class="home__outline-foot">
+        <span>{{ docStats.chars.toLocaleString() }} 字</span>
+        <span>阅读约 {{ docStats.minutes }} 分钟</span>
+      </footer>
+    </aside>
+
+    <!-- 移动端底部标签栏 -->
+    <nav class="tabbar" aria-label="移动端导航">
+      <button type="button" :class="{ active: showSidebar || !selectedNote }" @click="railNotes">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 3h9l4 4v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 12h6M9 16h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <span>笔记</span>
+      </button>
+      <button type="button" @click="focusSearch">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.7"/><path d="M16 16l4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <span>搜索</span>
+      </button>
+      <button type="button" @click="railNotes">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7a2 2 0 0 1 2-2h3.2l1.8 2H18a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        <span>分类</span>
+      </button>
+      <button type="button" @click="goSettings">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3.6" stroke="currentColor" stroke-width="1.7"/><path d="M4.5 20c1.4-3.2 4.2-4.8 7.5-4.8s6.1 1.6 7.5 4.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <span>我的</span>
+      </button>
+    </nav>
+
     <div v-if="showMobileToc" class="home__mobile-toc" role="dialog" aria-modal="true" aria-label="笔记目录">
       <button class="home__mobile-toc-overlay" type="button" aria-label="关闭目录" @click="handleCloseMobileToc"></button>
       <section class="home__mobile-toc-panel">
@@ -562,370 +659,225 @@ const menuItems = [
 </template>
 
 <style scoped>
+/* ===== 五区布局：图标栏 56 / 文件夹+列表 540 / 正文 / 大纲 200 ===== */
 .home {
-  display: flex;
+  display: grid;
+  grid-template-columns: 56px 572px minmax(0, 1fr);
   width: 100%;
   height: 100%;
   min-height: 0;
   overflow: hidden;
+  background: #ffffff;
 }
+.home--has-note { grid-template-columns: 56px 572px minmax(0, 1fr) 200px; }
+.home--folders-collapsed { grid-template-columns: 56px 340px minmax(0, 1fr); }
+.home--folders-collapsed.home--has-note { grid-template-columns: 56px 340px minmax(0, 1fr) 200px; }
+.home--folders-collapsed :deep(.library) { grid-template-columns: 0 340px; width: 340px; flex-basis: 340px; }
+.home--folders-collapsed :deep(.library__categories) { display: none; }
 
-.home__sidebar.home__sidebar--library {
-  width: 100%;
-  max-width: none;
-  flex: 1 1 100%;
-  border-right: 0;
-}
-
-.home__sidebar.home__sidebar--library > .home__sidebar-header {
-  display: none;
-}
-
-.home__sidebar.home__sidebar--library > .note-list {
-  min-height: 0;
-}
-
-.home__sidebar {
-  width: 360px;
-  min-height: 0;
-  flex: 0 0 360px;
-  border-right: 1px solid var(--border-color);
+/* 1. 窄图标栏 */
+.rail {
   display: flex;
   flex-direction: column;
-  background-color: var(--card-bg);
-  overflow: hidden;
-  box-shadow: var(--shadow-sm);
-}
-
-.home__sidebar-header {
-  flex-shrink: 0;
-  padding: 18px 32px;
-  border-bottom: 1px solid var(--border-color);
-  background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%);
-  display: flex;
   align-items: center;
-  justify-content: space-between;
-}
-
-.home__sidebar-header--toc {
-  padding: 12px 16px;
-  gap: 8px;
-  justify-content: flex-start;
-}
-
-.home__sidebar-back {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  background: rgba(255,255,255,0.2);
-  border: none;
-  border-radius: 6px;
-  color: #ffffff;
-  cursor: pointer;
-  transition: background 0.2s;
-  flex-shrink: 0;
-}
-
-.home__sidebar-back:hover {
-  background: rgba(255,255,255,0.3);
-}
-
-.home__sidebar-back-icon {
-  width: 18px;
-  height: 18px;
-}
-
-.home__sidebar-toc-title {
-  font-size: 16px;
-  font-weight: 600;
-  color: #ffffff;
-}
-
-.home__toc-list {
-  flex: 1 1 0;
+  gap: 6px;
+  padding: 14px 6px calc(12px + env(safe-area-inset-bottom));
+  border-right: 1px solid #eeeeea;
+  background: #f7f7f5;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  -webkit-overflow-scrolling: touch;
-  touch-action: pan-y;
-  padding: 8px 0;
 }
-
-.home__toc-empty {
-  text-align: center;
-  color: #9ca3af;
-  padding: 32px 16px;
-  font-size: 14px;
+.rail__logo {
+  width: 36px; height: 36px; margin-bottom: 14px;
+  display: grid; place-items: center;
+  border: 0; border-radius: 50%;
+  background: #111111; color: #ffffff; cursor: pointer;
 }
-
-.home__toc-item {
-  padding: 8px 16px 8px 20px;
-  font-size: 14px;
-  color: #6b7280;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  border-left: 3px solid transparent;
-  line-height: 1.6;
-  user-select: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.rail__logo svg { width: 19px; height: 19px; }
+.rail__item {
+  width: 46px; height: 52px; padding: 7px 0 6px; justify-content: center;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  border: 0; border-radius: 12px; background: transparent;
+  color: #6f6f6a; font: inherit; font-size: 10px; cursor: pointer;
+  transition: background .14s ease, color .14s ease;
 }
-
-.home__toc-item:hover {
-  background: #f3f4f6;
-  color: var(--primary-color);
+.rail__item svg { width: 20px; height: 20px; }
+.rail__item:hover { background: #efefec; color: #111111; }
+.rail__item--active { background: #111111; color: #ffffff; }
+.rail__item--active:hover { background: #2b2b28; color: #ffffff; }
+.rail__item:disabled { opacity: 1; color: #bdbdb7; cursor: default; }
+.rail__item--toggled { background: #ececea; color: #111111; }
+.rail__item--toggled:hover { background: #e4e4df; }
+.rail__item:disabled:hover { background: transparent; color: #6f6f6a; }
+.rail__spacer { flex: 1; }
+.rail__avatar {
+  width: 32px; height: 32px; margin-top: 8px;
+  border: 0; border-radius: 50%;
+  background: #e8e8e3; color: #3d3d3a;
+  font: inherit; font-size: 13px; font-weight: 650; cursor: pointer;
 }
+.rail__avatar:hover { background: #deded8; }
+.rail__avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
 
-.home__toc-item--h2 {
-  padding-left: 20px;
-  font-weight: 500;
-  font-size: 14px;
-}
+/* 2+3. 文件夹 + 列表 */
+.home__library { min-width: 0; min-height: 0; overflow: hidden; display: flex; }
+.home__library > * { flex: 1; min-width: 0; }
 
-.home__toc-item--h3 {
-  padding-left: 36px;
-  font-size: 13px;
-  color: #9ca3af;
-}
-
-.home__toc-item--active {
-  color: var(--primary-color);
-  border-left-color: var(--primary-color);
-  background: #f0f7ff;
-  font-weight: 500;
-}
-
-.home__header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.home__title {
-  font-size: 20px;
-  font-weight: 700;
-  color: #ffffff;
-  cursor: pointer;
-  transition: all 0.2s;
-  user-select: none;
-}
-
-.home__title:hover {
-  opacity: 0.9;
-}
-
-.home__main--empty {
-  display: none;
-}
-
+/* 4. 主内容区 */
 .home__main {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background-color: var(--card-bg);
+  min-width: 0; min-height: 0;
+  display: flex; flex-direction: column; overflow: hidden;
+  background: #ffffff;
 }
-
 .home__main-header {
   flex-shrink: 0;
-  width: 100%;
-  padding: 16px 24px;
-  border-bottom: 1px solid var(--border-color);
-  background: #ffffff;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: auto;
-  min-height: 64px;
+  display: flex; align-items: center; gap: 10px;
+  min-height: 54px; padding: 8px 20px;
+  border-bottom: 1px solid #eeeeea;
+  background: rgba(255, 255, 255, .88);
+  backdrop-filter: blur(12px);
 }
-
-.home__direct-note-title {
-  font-size: 18px;
-  font-weight: 600;
-  color: #111827;
-}
-
-.home__edit-toc-bar {
-  flex-shrink: 0;
-  display: flex;
-  justify-content: flex-end;
-  padding: 8px 24px;
-  border-bottom: 1px solid var(--border-color);
-  background: #ffffff;
-}
-
-.home__edit-toc-button {
-  padding: 6px 14px;
-  border: 1px solid var(--border-color);
-  border-radius: 6px;
-  background: #fff;
-  color: #374151;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.home__edit-toc-button:hover {
-  background: #f3f4f6;
-}
-
-.home__edit-title {
-  border: 0;
-  padding: 0;
-  background: transparent;
-  font: inherit;
-  font-size: 18px;
-  font-weight: 600;
-  color: #111827;
-  cursor: pointer;
-}
-
-.home__edit-state {
-  margin-left: 10px;
-  color: #6b7280;
-  font-size: 13px;
-}
-
-
-.home__mobile-toc {
+.home__back {
   display: none;
+  width: 34px; height: 34px; flex: 0 0 34px;
+  place-items: center; padding: 0;
+  border: 1px solid #e5e5e0; border-radius: 50%;
+  background: #ffffff; color: #111111; cursor: pointer;
+}
+.home__back svg { width: 17px; height: 17px; }
+.home__crumbs {
+  display: flex; align-items: center; gap: 7px;
+  min-width: 0; font-size: 13.5px; color: #a3a39d;
+  overflow: hidden; white-space: nowrap;
+}
+.home__crumbs-sep { color: #d9d9d3; }
+.home__crumbs-current {
+  color: #111111; font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.home__direct-note-title { font-size: 15px; font-weight: 650; color: #111111; }
+/* NoteActions 在新顶栏里只保留圆形图标按钮 */
+.home__main-header :deep(.note-actions) { flex: 0 0 auto; margin-left: auto; }
+.home__main-header :deep(.note-actions__info) { display: none; }
+.home__main-header :deep(.note-actions__buttons) { gap: 8px; margin-left: 0; }
+.home__main-header :deep(.note-actions__button) {
+  width: 36px; height: 36px; padding: 0;
+  justify-content: center; border-radius: 50%;
+}
+.home__main-header :deep(.note-actions__button-text),
+.home__main-header :deep(.note-actions__share-text) { display: none; }
+
+/* 5. 右侧大纲栏 */
+.home__outline {
+  display: flex; flex-direction: column;
+  min-height: 0; padding: 18px 14px 14px;
+  border-left: 1px solid #eeeeea;
+  background: #fbfbfa;
+}
+.home__outline-title { padding: 0 8px 10px; font-size: 13px; font-weight: 650; color: #111111; }
+.home__outline-list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.home__outline-item {
+  display: block; width: 100%;
+  padding: 6px 8px 6px 12px;
+  border: 0; border-left: 2px solid transparent;
+  background: transparent; color: #6f6f6a;
+  font: inherit; font-size: 13px; line-height: 1.5; text-align: left;
+  cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  transition: color .13s ease, border-color .13s ease;
+}
+.home__outline-item:hover { color: #111111; }
+.home__outline-item--h2 { padding-left: 12px; }
+.home__outline-item--h3 { padding-left: 24px; font-size: 12.5px; color: #a3a39d; }
+.home__outline-item--active { color: #111111; font-weight: 650; border-left-color: #111111; }
+.home__toc-empty { padding: 20px 8px; font-size: 13px; color: #a3a39d; }
+.home__outline-foot {
+  flex-shrink: 0; display: flex; flex-direction: column; gap: 3px;
+  padding: 12px 8px 2px; border-top: 1px solid #eeeeea;
+  font-size: 12px; color: #a3a39d; font-variant-numeric: tabular-nums;
 }
 
+/* 移动端底部标签栏（桌面隐藏） */
+.tabbar { display: none; }
+.home__mobile-toc { display: none; }
+
+/* 窄桌面：收起大纲 */
+@media (max-width: 1400px) {
+  .home--has-note { grid-template-columns: 56px 572px minmax(0, 1fr); }
+  .home--folders-collapsed.home--has-note { grid-template-columns: 56px 340px minmax(0, 1fr); }
+  .home__outline { display: none; }
+}
+@media (max-width: 1180px) {
+  .home { grid-template-columns: 56px 508px minmax(0, 1fr); }
+  .home--has-note { grid-template-columns: 56px 508px minmax(0, 1fr); }
+  .home--folders-collapsed, .home--folders-collapsed.home--has-note {
+    grid-template-columns: 56px 300px minmax(0, 1fr);
+  }
+  .home--folders-collapsed :deep(.library) { grid-template-columns: 0 300px; width: 300px; flex-basis: 300px; }
+}
+
+/* 移动端：单栏 + 底部标签栏 */
 @media (max-width: 768px) {
-  .home {
-    flex-direction: column;
+  .home, .home--has-note, .home--folders-collapsed, .home--folders-collapsed.home--has-note {
+    grid-template-columns: minmax(0, 1fr);
   }
-
-  .home__sidebar {
-    width: 100%;
-    min-height: 0;
-    flex-basis: 100%;
-    height: 100%;
-    border-right: none;
-    border-bottom: 1px solid var(--border-color);
+  .rail, .home__outline { display: none; }
+  .home__library, .home__main { height: 100%; min-height: 0; }
+  .home--mobile-list .home__main { display: none; }
+  .home:not(.home--mobile-list) .home__library { display: none; }
+  .home__main { padding-bottom: calc(58px + env(safe-area-inset-bottom)); }
+  .home__main-header { padding: 8px 12px; min-height: 50px; }
+  .home__back { display: grid; }
+  .home__crumbs { font-size: 13px; }
+  .tabbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 900;
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    border-top: 1px solid #e5e5e0;
+    background: rgba(255, 255, 255, .92);
+    backdrop-filter: blur(14px);
   }
-
-  .home__sidebar--hidden,
-  .home__sidebar--content-active {
-    display: none;
+  .tabbar button {
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    padding: 5px 0 3px; border: 0; border-radius: 12px; background: transparent;
+    color: #a3a39d; font: inherit; font-size: 10px; cursor: pointer;
   }
-
-  .home__main {
-    width: 100%;
-    height: 100%;
-  }
-
-  .home__main--hidden {
-    display: none;
-  }
-
-  .home__main-header {
-    padding: 10px 12px;
-    min-height: 48px;
-    gap: 8px;
-    flex-wrap: nowrap;
-    align-items: center;
-  }
-
-  .home__title {
-    font-size: 16px;
-  }
-
+  .tabbar button svg { width: 21px; height: 21px; }
+  .tabbar button.active { color: #111111; font-weight: 650; }
   .home__mobile-toc {
-    position: fixed;
-    inset: 0;
-    z-index: 1000;
-    display: flex;
-    align-items: flex-end;
+    position: fixed; inset: 0; z-index: 1000;
+    display: flex; align-items: flex-end;
   }
-
   .home__mobile-toc-overlay {
-    position: absolute;
-    inset: 0;
-    padding: 0;
-    border: 0;
-    background: rgba(15, 23, 42, 0.45);
+    position: absolute; inset: 0; padding: 0; border: 0;
+    background: rgba(17, 17, 17, .4); backdrop-filter: blur(4px);
   }
-
   .home__mobile-toc-panel {
-    position: relative;
-    z-index: 1;
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-    max-height: 72vh;
-    min-height: 180px;
-    overflow: hidden;
-    border-radius: 16px 16px 0 0;
-    background: #ffffff;
-    box-shadow: 0 -12px 36px rgba(15, 23, 42, 0.2);
+    position: relative; z-index: 1;
+    display: flex; flex-direction: column;
+    width: 100%; max-height: 72vh; min-height: 180px;
+    overflow: hidden; border-radius: 24px 24px 0 0;
+    background: #ffffff; box-shadow: 0 -12px 40px rgba(0, 0, 0, .16);
   }
-
   .home__mobile-toc-header {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: space-between;
-    padding: 14px 16px;
-    border-bottom: 1px solid var(--border-color);
-    font-size: 16px;
-    font-weight: 600;
+    display: flex; flex-shrink: 0; align-items: center; justify-content: space-between;
+    padding: 14px 16px; border-bottom: 1px solid #e5e5e0;
+    font-size: 16px; font-weight: 600;
   }
-
   .home__mobile-toc-close {
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    border: 0;
-    border-radius: 6px;
-    background: #f3f4f6;
-    color: #374151;
-    font-size: 24px;
-    line-height: 30px;
+    width: 32px; height: 32px; padding: 0; border: 0; border-radius: 999px;
+    background: #f0f0ee; color: #3d3d3a; font-size: 24px; line-height: 30px;
   }
-
   .home__mobile-toc-list {
-    min-height: 0;
-    overflow-y: auto;
+    min-height: 0; overflow-y: auto;
     padding: 8px 0 max(12px, env(safe-area-inset-bottom));
     -webkit-overflow-scrolling: touch;
   }
-
   .home__mobile-toc-item {
-    display: block;
-    width: 100%;
-    padding: 10px 18px;
-    border: 0;
-    border-left: 3px solid transparent;
-    background: transparent;
-    color: #4b5563;
-    font-family: inherit;
-    font-size: 14px;
-    line-height: 1.5;
-    text-align: left;
+    display: block; width: 100%; padding: 10px 18px;
+    border: 0; border-left: 3px solid transparent; background: transparent;
+    color: #55554f; font-family: inherit; font-size: 14px; line-height: 1.5; text-align: left;
   }
-
-  .home__mobile-toc-item--h2 {
-    padding-left: 24px;
-  }
-
-  .home__mobile-toc-item--h3 {
-    padding-left: 40px;
-    color: #6b7280;
-    font-size: 13px;
-  }
-
-  .home__mobile-toc-item--active {
-    border-left-color: var(--primary-color);
-    background: #f0f7ff;
-    color: var(--primary-color);
-    font-weight: 500;
-  }
+  .home__mobile-toc-item--h2 { padding-left: 24px; }
+  .home__mobile-toc-item--h3 { padding-left: 40px; color: #a3a39d; font-size: 13px; }
+  .home__mobile-toc-item--active { background: #ececea; color: #111111; font-weight: 550; }
 }
 </style>

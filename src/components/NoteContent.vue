@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, nextTick } from 'vue'
+import { ref, computed, watch, nextTick } from 'vue'
 import MarkdownIt from 'markdown-it'
 import TaskLists from 'markdown-it-task-lists'
 import NoteEditor from './NoteEditor.vue'
@@ -34,6 +34,14 @@ const error = ref<string | null>(null)
 const contentBodyRef = ref<HTMLElement | null>(null)
 const mainContainerRef = ref<HTMLElement | null>(null)
 const editorRef = ref<InstanceType<typeof NoteEditor> | null>(null)
+const lightboxSrc = ref<string | null>(null)
+
+const docStats = computed(() => {
+  const text = markdownContent.value.replace(/[#>*`\-\[\]()!|]/g, '').trim()
+  const chars = text.replace(/\s/g, '').length
+  const minutes = Math.max(1, Math.round(chars / 400))
+  return { chars, minutes }
+})
 const md = new MarkdownIt({
   html: true,
   linkify: true,
@@ -156,9 +164,49 @@ const addCopyButtons = () => {
   })
 }
 
+
+// 现代阅读增强：标题锚点、表格横向滚动容器（复制按钮见 addCopyButtons，图片放大见模板点击委托）
+const enhanceRendered = () => {
+  if (!contentBodyRef.value) return
+  contentBodyRef.value.querySelectorAll('h1, h2, h3, h4').forEach((heading) => {
+    const el = heading as HTMLElement
+    if (el.querySelector('.heading-anchor')) return
+    const id = el.getAttribute('data-heading')
+    if (!id) return
+    const btn = document.createElement('button')
+    btn.className = 'heading-anchor'
+    btn.type = 'button'
+    btn.textContent = '#'
+    btn.title = '复制本节链接'
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation()
+      const url = `${location.origin}${location.pathname}#${id}`
+      try { await navigator.clipboard.writeText(url) } catch { /* 忽略 */ }
+      history.replaceState(null, '', `#${id}`)
+    })
+    el.appendChild(btn)
+  })
+  contentBodyRef.value.querySelectorAll('table').forEach((table) => {
+    if (table.parentElement?.classList.contains('table-wrap')) return
+    const wrap = document.createElement('div')
+    wrap.className = 'table-wrap'
+    table.parentNode?.insertBefore(wrap, table)
+    wrap.appendChild(table)
+  })
+}
+
+const handleContentClick = (e: MouseEvent) => {
+  const target = e.target as HTMLElement
+  if (target.tagName === 'IMG') {
+    const src = (target as HTMLImageElement).src
+    if (src) lightboxSrc.value = src
+  }
+}
+
 watch(content, () => {
   nextTick(() => {
     addCopyButtons()
+    enhanceRendered()
   })
 })
 
@@ -219,7 +267,8 @@ defineExpose({
         <path d="M14 2H6C5.46957 2 4.96086 2.21071 4.58579 2.58579C4.21071 2.96086 4 3.46957 4 4V20C4 20.5304 4.21071 21.0391 4.58579 21.4142C4.96086 21.7893 5.46957 22 6 22H18C18.5304 22 19.0391 21.7893 19.4142 21.4142C19.7893 21.0391 20 20.5304 20 20V8L14 2Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
         <path d="M14 2V8H20" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
-      <p>选择一个笔记开始阅读</p>
+      <p class="note-content__placeholder-title">选择一个笔记开始阅读</p>
+      <p class="note-content__placeholder-hint"><kbd>⌘K</kbd> 搜索笔记</p>
     </div>
     <NoteEditor
       ref="editorRef"
@@ -232,7 +281,15 @@ defineExpose({
       @cancel="emit('cancel')"
     />
     <div v-else class="note-content__wrapper">
-      <div class="note-content__body preview-content" ref="contentBodyRef" v-html="content"></div>
+      <div class="note-content__body preview-content" ref="contentBodyRef" v-html="content" @click="handleContentClick"></div>
+      <footer v-if="note" class="note-content__footer">
+        <span>共 {{ docStats.chars }} 字</span>
+        <span class="note-content__footer-dot">·</span>
+        <span>阅读约 {{ docStats.minutes }} 分钟</span>
+      </footer>
+    </div>
+    <div v-if="lightboxSrc" class="note-lightbox" role="dialog" aria-label="图片预览" @click="lightboxSrc = null">
+      <img :src="lightboxSrc" alt="放大预览" />
     </div>
   </div>
 </template>
@@ -252,16 +309,24 @@ defineExpose({
   align-items: center;
   justify-content: center;
   height: 100%;
+  padding: 24px;
+  text-align: center;
   color: var(--text-secondary);
+}
+.note-content__placeholder-title { margin: 0; font-size: 15px; font-weight: 550; color: #6f6f6a; }
+.note-content__placeholder-hint { margin: 10px 0 0; font-size: 12.5px; color: #a3a39d; }
+.note-content__placeholder-hint kbd {
+  padding: 1px 6px; border: 1px solid #e5e5e0; border-bottom-width: 2px; border-radius: 5px;
+  background: #f7f7f5; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px;
 }
 
 .note-content__loading-icon,
 .note-content__error-icon,
 .note-content__placeholder-icon {
-  width: 80px;
-  height: 80px;
-  margin-bottom: var(--spacing-md);
-  opacity: 0.5;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 14px;
+  opacity: 0.45;
 }
 
 .note-content__loading-icon {
@@ -279,7 +344,7 @@ defineExpose({
 }
 
 .note-content__error-icon {
-  color: #ef4444;
+  color: #d92d20;
 }
 
 .note-content__placeholder-icon {
@@ -289,7 +354,36 @@ defineExpose({
 .note-content__loading p,
 .note-content__error p,
 .note-content__placeholder p {
-  font-size: 18px;
+  font-size: 15px;
   margin: 0;
+}
+
+.note-content__wrapper {
+  padding-top: 28px;
+}
+
+.note-content__footer {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 20px 28px 40px;
+  border-top: 1px solid #eeeeea;
+  display: flex;
+  gap: 8px;
+  font-size: 13px;
+  color: #a3a39d;
+  font-variant-numeric: tabular-nums;
+}
+
+.note-content__footer-dot {
+  color: #d9d9d3;
+}
+
+@media (max-width: 768px) {
+  .note-content__wrapper {
+    padding-top: 16px;
+  }
+  .note-content__footer {
+    padding: 16px 18px 32px;
+  }
 }
 </style>

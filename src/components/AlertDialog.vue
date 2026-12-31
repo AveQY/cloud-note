@@ -94,7 +94,8 @@ const handleKeydown = (event: KeyboardEvent) => {
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(17, 17, 17, 0.4);
+  backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -148,23 +149,23 @@ const handleKeydown = (event: KeyboardEvent) => {
 }
 
 .alert-dialog__icon--success {
-  background: linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%);
-  color: #10b981;
+  background: #f0f0ee;
+  color: #027a48;
 }
 
 .alert-dialog__icon--info {
-  background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%);
-  color: #3b82f6;
+  background: #f0f0ee;
+  color: #111111;
 }
 
 .alert-dialog__icon--warning {
-  background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
+  background: #fffaeb;
   color: #f59e0b;
 }
 
 .alert-dialog__icon--error {
-  background: linear-gradient(135deg, #fee2e2 0%, #fecaca 100%);
-  color: #ef4444;
+  background: #fef3f2;
+  color: #d92d20;
 }
 
 .alert-dialog__icon svg {
@@ -203,18 +204,18 @@ const handleKeydown = (event: KeyboardEvent) => {
   flex: 1;
   padding: 12px 24px;
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
   font-size: 15px;
   font-weight: 500;
   cursor: pointer;
   transition: all 0.2s ease;
   color: #ffffff;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  
 }
 
 .alert-dialog__button:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+  
+  
 }
 
 .alert-dialog__button:active {
@@ -222,19 +223,19 @@ const handleKeydown = (event: KeyboardEvent) => {
 }
 
 .alert-dialog__button--success {
-  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  background: #111111;
 }
 
 .alert-dialog__button--info {
-  background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%);
+  background: #111111;
 }
 
 .alert-dialog__button--warning {
-  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  background: #b54708;
 }
 
 .alert-dialog__button--error {
-  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+  background: #d92d20;
 }
 
 .dialog-fade-enter-active,

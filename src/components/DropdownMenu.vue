@@ -87,19 +87,19 @@ onUnmounted(() => {
   width: 32px;
   height: 32px;
   border: none;
-  background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%);
-  border-radius: 6px;
+  background: #111111;
+  border-radius: 999px;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   transition: all 0.2s ease;
-  box-shadow: 0 2px 4px rgba(81, 191, 111, 0.2);
+  
 }
 
 .dropdown__trigger:hover {
   transform: scale(1.05);
-  box-shadow: 0 4px 8px rgba(81, 191, 111, 0.3);
+  
 }
 
 .dropdown__trigger:active {

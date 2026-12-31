@@ -95,19 +95,16 @@ const formatRelativeTime = (date: Date) => {
   background: var(--card-bg);
   border-radius: var(--radius-md);
   cursor: pointer;
-  transition: all 0.3s ease;
-  box-shadow: var(--shadow-sm);
-  border: 2px solid transparent;
+  transition: background 0.15s ease;
+  border: 1px solid transparent;
 }
 
 .note-item:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
+  background: #f7f7f5;
 }
 
 .note-item--selected {
-  border-color: var(--primary-color);
-  background: var(--primary-light);
+  background: #ececea;
 }
 
 .note-item__icon {

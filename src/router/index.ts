@@ -39,23 +39,28 @@ const router = createRouter({
   routes
 })
 
-router.beforeEach((to, from, next) => {
-  const isLoggedIn = localStorage.getItem('isLoggedIn') === 'true'
+let authCache: { ok: boolean; at: number } | null = null
+
+const checkAuth = async (): Promise<boolean> => {
+  if (authCache && Date.now() - authCache.at < 30000) return authCache.ok
+  try {
+    const res = await fetch('/api/me')
+    authCache = { ok: res.ok, at: Date.now() }
+  } catch {
+    authCache = { ok: false, at: Date.now() }
+  }
+  return authCache.ok
+}
+
+export const clearAuthCache = () => { authCache = null }
+
+router.beforeEach(async (to, from, next) => {
   const requiresAuth = to.meta?.requiresAuth !== false
-
-  const checkLoginExpired = () => {
-    // 永久登录：没有 expireTime 即表示不设置过期时间。
-    // 兼容旧版本遗留的过期时间：登录成功后会自动清理。
-    return false
-  }
-
-  if (to.name === 'Login' && isLoggedIn && !checkLoginExpired()) {
-    next({ name: 'Home' })
-  } else if (requiresAuth && (!isLoggedIn || checkLoginExpired())) {
-    next({ name: 'Login' })
-  } else {
-    next()
-  }
+  if (!requiresAuth && to.name !== 'Login') return next()
+  const loggedIn = await checkAuth()
+  if (to.name === 'Login' && loggedIn) next({ name: 'Home' })
+  else if (requiresAuth && !loggedIn) next({ name: 'Login' })
+  else next()
 })
 
 export default router

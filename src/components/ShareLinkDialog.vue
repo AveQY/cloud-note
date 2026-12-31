@@ -89,7 +89,8 @@ const handleClose = () => {
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(17, 17, 17, 0.4);
+  backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -193,14 +194,14 @@ const handleClose = () => {
   font-weight: 500;
   cursor: pointer;
   transition: all 0.2s ease;
-  background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%);
+  background: #111111;
   color: #ffffff;
-  box-shadow: 0 2px 4px rgba(81, 191, 111, 0.2);
+  
 }
 
 .share-link-dialog__copy-button:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 8px rgba(81, 191, 111, 0.3);
+  
+  
 }
 
 .share-link-dialog__copy-button:active {
@@ -208,7 +209,7 @@ const handleClose = () => {
 }
 
 .share-link-dialog__copy-button--copied {
-  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  background: #111111;
 }
 
 .share-link-dialog__copy-icon {

@@ -86,7 +86,8 @@ const handleKeydown = (event: KeyboardEvent) => {
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(17, 17, 17, 0.4);
+  backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -153,7 +154,7 @@ const handleKeydown = (event: KeyboardEvent) => {
 .rename-dialog__input:focus {
   border-color: var(--primary-color);
   background: #ffffff;
-  box-shadow: 0 0 0 3px rgba(81, 191, 111, 0.1);
+  box-shadow: 0 0 0 3px rgba(17, 17, 17, 0.1);
 }
 
 .rename-dialog__input::placeholder {
@@ -172,7 +173,7 @@ const handleKeydown = (event: KeyboardEvent) => {
   flex: 1;
   padding: 10px 24px;
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
   font-size: 15px;
   font-weight: 500;
   cursor: pointer;
@@ -191,14 +192,14 @@ const handleKeydown = (event: KeyboardEvent) => {
 }
 
 .rename-dialog__button--confirm {
-  background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%);
+  background: #111111;
   color: #ffffff;
-  box-shadow: 0 2px 4px rgba(81, 191, 111, 0.2);
+  
 }
 
 .rename-dialog__button--confirm:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 8px rgba(81, 191, 111, 0.3);
+  
+  
 }
 
 .rename-dialog__button--confirm:active {

@@ -111,11 +111,11 @@ onUnmounted(() => {
 }
 
 .context-menu__item--danger {
-  color: #ef4444;
+  color: #d92d20;
 }
 
 .context-menu__item--danger:hover {
-  background: #fee2e2;
+  background: #fef3f2;
 }
 
 .context-menu__item-icon {

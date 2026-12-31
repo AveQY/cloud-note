@@ -100,7 +100,8 @@ const handleDiscard = () => {
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(17, 17, 17, 0.4);
+  backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -134,18 +135,18 @@ const handleDiscard = () => {
 }
 
 .confirm-dialog__icon--danger {
-  background: linear-gradient(135deg, #fee2e2 0%, #fecaca 100%);
-  color: #ef4444;
+  background: #fef3f2;
+  color: #d92d20;
 }
 
 .confirm-dialog__icon--warning {
-  background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
+  background: #fffaeb;
   color: #f59e0b;
 }
 
 .confirm-dialog__icon--info {
-  background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%);
-  color: #3b82f6;
+  background: #f0f0ee;
+  color: #111111;
 }
 
 .confirm-dialog__icon svg {
@@ -184,7 +185,7 @@ const handleDiscard = () => {
   flex: 1;
   padding: 12px 24px;
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
   font-size: 15px;
   font-weight: 500;
   cursor: pointer;
@@ -203,7 +204,7 @@ const handleDiscard = () => {
 }
 
 .confirm-dialog__button--discard {
-  background: #fef3c7;
+  background: #fffaeb;
   color: #d97706;
   border: 1px solid #fcd34d;
 }
@@ -215,12 +216,12 @@ const handleDiscard = () => {
 
 .confirm-dialog__button--confirm {
   color: #ffffff;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  
 }
 
 .confirm-dialog__button--confirm:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+  
+  
 }
 
 .confirm-dialog__button--confirm:active {
@@ -228,15 +229,15 @@ const handleDiscard = () => {
 }
 
 .confirm-dialog__button--danger {
-  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+  background: #d92d20;
 }
 
 .confirm-dialog__button--warning {
-  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  background: #b54708;
 }
 
 .confirm-dialog__button--info {
-  background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%);
+  background: #111111;
 }
 
 .dialog-fade-enter-active,

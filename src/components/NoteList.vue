@@ -71,22 +71,24 @@ const keyword = computed({
 })
 
 const categoryName = (id?: string | null) => categories.value.find(item => item.id === id)?.name || '未分类'
-const dotPalette = ['#f59e0b', '#3b82f6', '#8b5cf6', '#10b981', '#06b6d4', '#f43f5e', '#6366f1', '#14b8a6', '#eab308', '#ec4899']
+const dotPalette = ['#b8a88a', '#8a9bb8', '#a88ab8', '#8ab8a0', '#8ab4b8', '#b88a94', '#9498b8', '#8ab8ae', '#b8b08a', '#b88aa8']
 const categoryColor = (id?: string | null) => {
-  if (!id) return '#94a3b8'
+  if (!id) return '#a3a39d'
   const index = categories.value.findIndex(item => item.id === id)
-  return index < 0 ? '#94a3b8' : dotPalette[index % dotPalette.length]
+  return index < 0 ? '#a3a39d' : dotPalette[index % dotPalette.length]
 }
 
 const totalCount = computed(() => notes.value.length)
 const totalSizeKB = computed(() => Math.round(notes.value.reduce((sum, note) => sum + (note.size || 0), 0) / 1024))
-const currentTitle = computed(() => selectedCategory.value === 'all' ? '全部笔记' : selectedCategory.value === 'uncategorized' ? '未分类' : categoryName(selectedCategory.value))
+const currentTitle = computed(() => selectedCategory.value === 'all' ? '全部笔记' : selectedCategory.value === 'pinned' ? '置顶' : selectedCategory.value === 'recent' ? '最近编辑' : selectedCategory.value === 'uncategorized' ? '未分类' : categoryName(selectedCategory.value))
+const pinnedCount = computed(() => notes.value.filter(isPinned).length)
 
 const visibleNotes = computed(() => {
   const key = keyword.value.trim().toLowerCase()
   const result = notes.value.filter(note => {
-    const matchCategory = selectedCategory.value === 'all' ||
-      (selectedCategory.value === 'uncategorized' ? !note.categoryId : note.categoryId === selectedCategory.value)
+    const matchCategory = selectedCategory.value === 'all' || selectedCategory.value === 'recent' ||
+      (selectedCategory.value === 'pinned' ? isPinned(note) :
+      selectedCategory.value === 'uncategorized' ? !note.categoryId : note.categoryId === selectedCategory.value)
     return matchCategory && (!key || note.title.toLowerCase().includes(key))
   })
   return [...result].sort((a, b) => {
@@ -96,7 +98,6 @@ const visibleNotes = computed(() => {
   })
 })
 
-const visibleRatio = computed(() => totalCount.value ? Math.max(4, Math.round(visibleNotes.value.length / totalCount.value * 100)) : 0)
 
 const timeOf = (note: Note) => new Date(note.updatedAt || note.createdAt || 0).getTime()
 const pinnedVisible = computed(() => visibleNotes.value.filter(isPinned))
@@ -108,12 +109,12 @@ const featuredTitle = computed(() => pinnedVisible.value.length ? '置顶与常�
 const showFeatured = computed(() => !multiSelectMode.value && selectedCategory.value === 'all' && !keyword.value.trim() && featuredNotes.value.length > 0)
 const sortLabel = computed(() => sortBy.value === 'created' ? '最近创建' : sortBy.value === 'title' ? '标题排序' : '最近修改')
 
-const sizeLabel = (note: Note) => note.size ? `${Math.max(1, Math.round(note.size / 1024))} KB` : '空白'
-const typeLabel = (note: Note) => note.size ? 'Markdown 笔记' : '空白文档'
+const typeLabel = (note: Note) => note.excerpt || (note.size ? 'Markdown 笔记' : '空白文档')
 
 const formatDate = (date?: Date | number) => {
   if (!date) return '未知时间'
-  return new Date(date).toLocaleDateString('zh-CN', { year: 'numeric', month: 'short', day: 'numeric' })
+  const d = new Date(date)
+  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`
 }
 
 const fetchAll = async () => {
@@ -166,7 +167,7 @@ const manageCategory = async (category: Category) => {
 const createNote = async () => {
   const title = window.prompt('请输入笔记标题')?.trim()
   if (!title) return
-  const categoryId = selectedCategory.value !== 'all' && selectedCategory.value !== 'uncategorized' ? selectedCategory.value : null
+  const categoryId = !['all', 'uncategorized', 'pinned', 'recent'].includes(selectedCategory.value) ? selectedCategory.value : null
   const response = await fetch('/api/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, categoryId }) })
   const data = await response.json()
   if (!response.ok) return alert(data.error || '创建失败')
@@ -362,7 +363,7 @@ const handleUpload = async (event: Event, overwrite = false) => {
 
   const form = new FormData()
   form.append('file', file)
-  if (selectedCategory.value && selectedCategory.value !== 'all' && selectedCategory.value !== 'uncategorized') {
+  if (selectedCategory.value && !['all', 'uncategorized', 'pinned', 'recent'].includes(selectedCategory.value)) {
     form.append('categoryId', selectedCategory.value)
   }
   if (overwrite) form.append('overwrite', 'true')
@@ -410,33 +411,53 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleShortcut)
 })
-defineExpose({ fetchNotes: fetchAll })
+const focusSearch = () => {
+  const el = searchInputRef.value
+  if (el && el.offsetParent !== null) { el.focus(); el.select(); return }
+  const mobile = document.querySelector<HTMLInputElement>('.library__mobile-search .search__input')
+  mobile?.focus(); mobile?.select()
+}
+defineExpose({ fetchNotes: fetchAll, focusSearch })
 </script>
 
 <template>
   <div class="library">
     <aside class="library__categories">
       <div class="brand">
-        <div class="brand__mark">
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H11a1 1 0 0 1 1 1v17a1 1 0 0 1-1 1H5.5A1.5 1.5 0 0 1 4 20.5v-16Z" fill="currentColor" opacity=".9"/>
-            <path d="M20 4.5A1.5 1.5 0 0 0 18.5 3H13a1 1 0 0 0-1 1v17a1 1 0 0 0 1 1h5.5a1.5 1.5 0 0 0 1.5-1.5v-16Z" fill="currentColor" opacity=".55"/>
-          </svg>
-        </div>
-        <div class="brand__meta">
-          <div class="brand__name">云笔记<span class="brand__badge">资料库</span></div>
-          <div class="brand__sub">个人知识空间</div>
-        </div>
+        <div class="brand__name" @click="emit('about')">云笔记</div>
+      </div>
+      <button class="new-note-btn" type="button" @click="createNote">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        新建笔记
+      </button>
+      <div class="search search--side">
+        <svg class="search__icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <input ref="searchInputRef" v-model="keyword" class="search__input" placeholder="搜索笔记" />
+        <kbd class="search__kbd">⌘K</kbd>
       </div>
 
       <nav class="nav">
-        <div class="nav__label">视图导航</div>
+        
         <button class="nav__item" :class="{ 'nav__item--active': selectedCategory === 'all' }" @click="selectedCategory = 'all'">
           <span class="nav__icon">
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7a2 2 0 0 1 2-2h3.2l1.8 2H18a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
           </span>
           <span class="nav__text">全部笔记</span>
-          <span class="nav__count nav__count--solid">{{ totalCount }}</span>
+          <span class="nav__count">{{ totalCount }}</span>
+        </button>
+        <button class="nav__item" :class="{ 'nav__item--active': selectedCategory === 'pinned' }" @click="selectedCategory = 'pinned'">
+          <span class="nav__icon">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9.5 4h5l-.7 7.3 2.7 2.7v1.5H14V21h-4v-5.5H7.5V14l2.7-2.7L9.5 4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+          </span>
+          <span class="nav__text">置顶</span>
+          <span class="nav__count">{{ pinnedCount }}</span>
+        </button>
+        <button class="nav__item" :class="{ 'nav__item--active': selectedCategory === 'recent' }" @click="selectedCategory = 'recent'; sortBy = 'updated'">
+          <span class="nav__icon">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.7"/><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+          </span>
+          <span class="nav__text">最近编辑</span>
+          <span class="nav__count">{{ totalCount }}</span>
         </button>
         <button class="nav__item" :class="{ 'nav__item--active': selectedCategory === 'uncategorized' }" @click="selectedCategory = 'uncategorized'">
           <span class="nav__icon">
@@ -451,7 +472,7 @@ defineExpose({ fetchNotes: fetchAll })
         <div class="cats__head">
           <span class="cats__head-label">
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 6h6v6H4zM14 6h6v6h-6zM4 16h6v4H4zM14 16h6v4h-6z" stroke="currentColor" stroke-width="1.6"/></svg>
-            我的分类
+            收藏夹
           </span>
           <button class="cats__add" type="button" title="新建分类" @click="createCategory">+</button>
         </div>
@@ -471,7 +492,6 @@ defineExpose({ fetchNotes: fetchAll })
             </button>
           </li>
         </ul>
-        <p class="cats__hint">双击分类可重命名或删除</p>
       </div>
 
       <div class="storage">
@@ -482,79 +502,48 @@ defineExpose({ fetchNotes: fetchAll })
           </span>
           <span class="storage__value">{{ totalCount }} 篇 · {{ totalSizeKB }} KB</span>
         </div>
-        <div class="storage__bar"><span class="storage__fill" :style="{ width: visibleRatio + '%' }"></span></div>
       </div>
 
-      <div class="side-foot">
-        <div class="side-foot__grid">
-          <button class="ghost-btn" type="button" @click="emit('about')">关于</button>
-          <button class="ghost-btn" type="button" @click="emit('settings')">设置</button>
-        </div>
-        <div class="profile">
-          <span class="profile__avatar">U</span>
-          <span class="profile__meta">
-            <span class="profile__name">本地工作区</span>
-            <span class="profile__sub">本地存储 · 已同步</span>
-          </span>
-          <span class="profile__dot"></span>
-        </div>
-      </div>
     </aside>
 
     <section class="library__content">
       <header class="topbar">
         <div class="topbar__title">
-          <div class="crumbs"><span>工作空间</span><span class="crumbs__sep">/</span><span class="crumbs__current">知识资料库</span></div>
           <div class="topbar__heading">
             <h1 @click="handleTitleClick">{{ currentTitle }}</h1>
-            <span class="pill">共 {{ visibleNotes.length }} 篇笔记</span>
+            <span class="pill">{{ visibleNotes.length }} 篇</span>
           </div>
         </div>
-
         <div class="topbar__actions">
-          <div class="search">
-            <svg class="search__icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-            <input ref="searchInputRef" v-model="keyword" class="search__input" placeholder="快速搜索笔记或内容..." />
-            <kbd class="search__kbd">⌘K</kbd>
-          </div>
-
-          <div class="viewtoggle">
-            <button type="button" class="viewtoggle__btn" :class="{ 'viewtoggle__btn--active': viewMode === 'grid' }" title="网格视图" @click="setViewMode('grid')">
-              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" stroke="currentColor" stroke-width="1.7"/></svg>
-            </button>
-            <button type="button" class="viewtoggle__btn" :class="{ 'viewtoggle__btn--active': viewMode === 'list' }" title="列表视图" @click="setViewMode('list')">
-              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
-            </button>
-          </div>
-
           <div class="select">
             <select v-model="sortBy" class="select__input" aria-label="排序方式">
-              <option value="updated">最近修改</option>
+              <option value="updated">最近编辑</option>
               <option value="created">最近创建</option>
               <option value="title">标题排序</option>
             </select>
             <svg class="select__chevron" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </div>
-
-          <button class="btn" type="button" @click="uploadNote">
+          <button class="icon-btn" type="button" title="上传 Markdown" @click="uploadNote">
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 16V5M12 5l-4 4M12 5l4 4M5 19h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            上传
-          </button>
-          <button class="btn btn--primary" type="button" @click="createNote">
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-            新建笔记
           </button>
           <input ref="fileInput" hidden type="file" accept=".md" @change="handleUpload" />
         </div>
-
         <div class="topbar__mobile">
-          <button class="icon-btn" type="button" title="关于" @click="emit('about')">i</button>
+          <button class="icon-btn" type="button" title="新建笔记" @click="createNote">＋</button>
           <button class="icon-btn" type="button" title="设置" @click="emit('settings')">⚙</button>
         </div>
       </header>
 
+      <div class="library__mobile-search">
+        <div class="search">
+          <svg class="search__icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <input v-model="keyword" class="search__input" placeholder="搜索笔记" />
+        </div>
+      </div>
       <div class="library__mobile-categories">
         <button :class="{ active: selectedCategory === 'all' }" @click="selectedCategory = 'all'">全部</button>
+        <button :class="{ active: selectedCategory === 'pinned' }" @click="selectedCategory = 'pinned'">置顶</button>
+        <button :class="{ active: selectedCategory === 'recent' }" @click="selectedCategory = 'recent'; sortBy = 'updated'">最近编辑</button>
         <button :class="{ active: selectedCategory === 'uncategorized' }" @click="selectedCategory = 'uncategorized'">未分类</button>
         <button v-for="category in categories" :key="category.id" :class="{ active: selectedCategory === category.id }" @click="selectedCategory = category.id">{{ category.name }}</button>
         <button @click="createCategory">＋</button>
@@ -579,90 +568,39 @@ defineExpose({ fetchNotes: fetchAll })
             </div>
           </div>
 
-          <section v-if="showFeatured" class="section">
-            <div class="section__head">
-              <h3 class="section__title">
-                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9.5 4h5l-.7 7.3 2.7 2.7v1.5H14V21h-4v-5.5H7.5V14l2.7-2.7L9.5 4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-                {{ featuredTitle }}
-              </h3>
-              <span class="section__meta">{{ pinnedVisible.length ? `已置顶 ${pinnedVisible.length} 篇` : '按最近修改排列' }}</span>
-            </div>
-            <div class="featured__grid">
-              <article
-                v-for="note in featuredNotes"
-                :key="'featured-' + note.filename"
-                class="fcard"
-                @click="handleCardClick(note)"
-              >
-                <div class="fcard__top">
-                  <span class="tag" :style="{ color: categoryColor(note.categoryId) }">
-                    <span class="tag__dot" :style="{ backgroundColor: categoryColor(note.categoryId) }"></span>
-                    {{ categoryName(note.categoryId) }}
-                  </span>
-                  <button
-                    class="pin-btn"
-                    :class="{ 'pin-btn--on': isPinned(note) }"
-                    type="button"
-                    :title="isPinned(note) ? '取消置顶' : '置顶'"
-                    @click.stop="togglePin(note)"
-                  >
-                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9.5 4h5l-.7 7.3 2.7 2.7v1.5H14V21h-4v-5.5H7.5V14l2.7-2.7L9.5 4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-                  </button>
-                </div>
-                <h4 class="fcard__title">{{ note.title }}</h4>
-                <p class="fcard__desc">{{ typeLabel(note) }} · {{ sizeLabel(note) }}</p>
-                <div class="fcard__foot">
-                  <span>{{ formatDate(note.updatedAt) }}</span>
-                  <span class="fcard__chevron">→</span>
-                </div>
-              </article>
-            </div>
-          </section>
-
           <section class="section">
-            <div class="section__head">
-              <h3 class="section__title">
-                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 4h8l4 4v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 12h6M9 16h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-                所有文档
-              </h3>
-              <span class="section__meta">按{{ sortLabel }}排列</span>
-            </div>
-
-            <div :class="viewMode === 'grid' ? 'note-grid' : 'note-rows'">
+<div class="note-rows">
               <article
                 v-for="note in visibleNotes"
                 :key="note.filename"
-                class="note-card"
-                :class="{ 'note-card--selected': selectedPaths.has(note.path), 'note-card--row': viewMode === 'list' }"
+                class="note-row"
+                :class="{ 'note-row--checked': selectedPaths.has(note.path), 'note-row--active': props.selectedNote?.path === note.path }"
                 @click="handleCardClick(note)"
                 @contextmenu="handleContextMenu($event, note)"
                 @touchstart="handleTouchStart(note)"
                 @touchend="handleTouchEnd"
                 @touchmove="handleTouchMove"
               >
-                <div v-if="multiSelectMode" class="note-card__checkbox">
+                <div v-if="multiSelectMode" class="note-row__checkbox">
                   <input type="checkbox" :checked="selectedPaths.has(note.path)" @click.stop @change="toggleSelect(note)" />
                 </div>
-                <div class="note-card__top">
-                  <span class="note-card__icon">M↓</span>
-                  <span class="note-card__size">{{ sizeLabel(note) }}</span>
-                  <div class="note-card__menu" @click.stop>
-                    <button type="button" :class="{ on: isPinned(note) }" :title="isPinned(note) ? '取消置顶' : '置顶'" @click="togglePin(note)">
-                      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9.5 4h5l-.7 7.3 2.7 2.7v1.5H14V21h-4v-5.5H7.5V14l2.7-2.7L9.5 4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-                    </button>
+                <div class="note-row__head">
+                  <h2>{{ note.title }}</h2>
+                  <span v-if="isPinned(note)" class="note-row__pin" title="已置顶">
+                    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9.5 4h5l-.7 7.3 2.7 2.7v1.5H14V21h-4v-5.5H7.5V14l2.7-2.7L9.5 4Z"/></svg>
+                  </span>
+                </div>
+                <p class="note-row__desc">{{ typeLabel(note) }}</p>
+                <footer class="note-row__foot">
+                  <time>{{ formatDate(note.updatedAt) }}</time>
+                  <span class="note-row__dot">·</span>
+                  <span class="note-row__cat">{{ categoryName(note.categoryId) }}</span>
+                  <span class="note-row__menu" @click.stop>
+                    <button type="button" :class="{ on: isPinned(note) }" :title="isPinned(note) ? '取消置顶' : '置顶'" @click="togglePin(note)">置顶</button>
                     <button type="button" title="分类" @click="moveNote(note)">分类</button>
                     <button type="button" title="重命名" @click="renameNote(note)">重命名</button>
                     <button type="button" title="删除" @click="deleteNote(note)">删除</button>
-                  </div>
-                </div>
-                <h2>{{ note.title }}</h2>
-                <p>{{ typeLabel(note) }}</p>
-                <footer>
-                  <span class="note-card__category" :style="{ color: categoryColor(note.categoryId) }">
-                    <span class="tag__dot" :style="{ backgroundColor: categoryColor(note.categoryId) }"></span>
-                    {{ categoryName(note.categoryId) }}
                   </span>
-                  <time>{{ formatDate(note.updatedAt) }}</time>
                 </footer>
               </article>
             </div>
@@ -703,22 +641,22 @@ defineExpose({ fetchNotes: fetchAll })
 
 <style scoped>
 .library {
-  --ink: #0f172a;
-  --ink-soft: #64748b;
-  --ink-faint: #94a3b8;
-  --line: #e7ebef;
-  --line-soft: #eef2f5;
+  --ink: #111111;
+  --ink-soft: #6f6f6a;
+  --ink-faint: #a3a39d;
+  --line: #e5e5e0;
+  --line-soft: #eeeeea;
   --surface: #ffffff;
-  --canvas: #f6f8fa;
-  --accent: var(--primary-color, #51bf6f);
-  --accent-deep: var(--primary-dark, #3da358);
-  --accent-wash: #ecfdf5;
+  --canvas: #f7f7f5;
+  --accent: var(--primary-color, #111111);
+  --accent-deep: var(--primary-dark, #111111);
+  --accent-wash: #ececea;
   display: flex;
   height: 100%;
   min-height: 0;
   background: var(--canvas);
   color: var(--ink);
-  font-family: "Inter", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -730,9 +668,8 @@ defineExpose({ fetchNotes: fetchAll })
   flex-direction: column;
   min-height: 0;
   padding: 18px 14px 14px;
-  border-right: 1px solid rgba(226, 232, 240, .7);
-  background: rgba(255, 255, 255, .82);
-  backdrop-filter: blur(18px);
+  border-right: 1px solid rgba(229, 229, 224, .7);
+  background: #f7f7f5;
   overflow-y: auto;
   scrollbar-width: thin;
 }
@@ -750,10 +687,9 @@ defineExpose({ fetchNotes: fetchAll })
   flex: 0 0 38px;
   display: grid;
   place-items: center;
-  border-radius: 12px;
+  border-radius: 50%;
   color: #fff;
-  background: linear-gradient(135deg, var(--accent-deep), var(--accent) 60%, #34d399);
-  box-shadow: 0 6px 16px -6px rgba(16, 185, 129, .65);
+  background: #111111;
 }
 .brand__mark svg { width: 21px; height: 21px; }
 .brand__meta { min-width: 0; }
@@ -761,10 +697,10 @@ defineExpose({ fetchNotes: fetchAll })
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 700;
-  letter-spacing: -.01em;
-  color: #0b1220;
+  letter-spacing: -.02em;
+  color: #111111;
 }
 .brand__badge {
   font-size: 10px;
@@ -772,8 +708,8 @@ defineExpose({ fetchNotes: fetchAll })
   padding: 2px 6px;
   border-radius: 999px;
   color: var(--accent-deep);
-  background: var(--accent-wash);
-  border: 1px solid rgba(16, 185, 129, .18);
+  background: #ececea;
+  border: 1px solid #e5e5e0;
 }
 .brand__sub {
   margin-top: 3px;
@@ -803,22 +739,21 @@ defineExpose({ fetchNotes: fetchAll })
   margin: 2px 0;
   padding: 9px 11px;
   border: 1px solid transparent;
-  border-radius: 11px;
+  border-radius: 10px;
   background: transparent;
-  color: #475569;
+  color: #3d3d3a;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 500;
   text-align: left;
   cursor: pointer;
-  transition: background .18s ease, color .18s ease, border-color .18s ease;
+  transition: background .15s ease, color .15s ease;
 }
-.nav__item:hover { background: #f1f5f4; color: #1e293b; }
+.nav__item:hover { background: #f0f0ee; color: #111111; }
 .nav__item--active {
-  background: var(--accent-wash);
-  border-color: rgba(16, 185, 129, .14);
-  color: #065f46;
-  font-weight: 650;
+  background: #ececea;
+  color: #111111;
+  font-weight: 600;
 }
 .nav__icon {
   width: 24px;
@@ -828,17 +763,17 @@ defineExpose({ fetchNotes: fetchAll })
   place-items: center;
   border-radius: 7px;
   color: var(--ink-faint);
-  background: #f1f5f4;
+  background: #f0f0ee;
 }
-.nav__item--active .nav__icon { color: var(--accent-deep); background: rgba(16, 185, 129, .12); }
+.nav__item--active .nav__icon { color: #111111; background: #ffffff; }
 .nav__icon svg { width: 14px; height: 14px; }
 .nav__text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav__count {
   min-width: 22px;
   padding: 2px 7px;
   border-radius: 999px;
-  background: #f1f5f9;
-  color: #64748b;
+  background: #f0f0ee;
+  color: #6f6f6a;
   font-size: 10.5px;
   font-weight: 600;
   text-align: center;
@@ -859,7 +794,7 @@ defineExpose({ fetchNotes: fetchAll })
   display: grid;
   place-items: center;
   padding: 0;
-  border: 1px dashed rgba(16, 185, 129, .45);
+  border: 1px solid #e5e5e0;
   border-radius: 7px;
   background: transparent;
   color: var(--accent-deep);
@@ -880,16 +815,16 @@ defineExpose({ fetchNotes: fetchAll })
   border: 1px solid transparent;
   border-radius: 9px;
   background: transparent;
-  color: #475569;
+  color: #3d3d3a;
   font: inherit;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 500;
   text-align: left;
   cursor: pointer;
   transition: background .18s ease, color .18s ease;
 }
-.cats__item:hover { background: #f1f5f4; color: #1e293b; }
-.cats__item--active { background: #f0fdf4; color: #065f46; font-weight: 600; }
+.cats__item:hover { background: #f0f0ee; color: #111111; }
+.cats__item--active { background: #ececea; color: #111111; font-weight: 600; }
 .cats__dot { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 999px; }
 .cats__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cats__count { color: var(--ink-faint); font-size: 10.5px; }
@@ -897,7 +832,7 @@ defineExpose({ fetchNotes: fetchAll })
   margin: 6px 0 0;
   padding: 0 10px;
   font-size: 10.5px;
-  color: #b6bfca;
+  color: #c9c9c3;
 }
 
 .storage {
@@ -905,7 +840,7 @@ defineExpose({ fetchNotes: fetchAll })
   padding: 12px;
   border: 1px solid var(--line-soft);
   border-radius: 12px;
-  background: #fafcfb;
+  background: #f7f7f5;
 }
 .storage__row {
   display: flex;
@@ -922,14 +857,14 @@ defineExpose({ fetchNotes: fetchAll })
   height: 5px;
   margin-top: 9px;
   border-radius: 999px;
-  background: #e8eef0;
+  background: #e5e5e0;
   overflow: hidden;
 }
 .storage__fill {
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--accent-deep), #34d399);
+  background: #111111;
   transition: width .35s ease;
 }
 
@@ -938,16 +873,16 @@ defineExpose({ fetchNotes: fetchAll })
 .ghost-btn {
   padding: 8px 10px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 999px;
   background: #fff;
-  color: #475569;
+  color: #3d3d3a;
   font: inherit;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
   transition: all .18s ease;
 }
-.ghost-btn:hover { border-color: rgba(16, 185, 129, .4); color: var(--accent-deep); background: #f6fdf9; }
+.ghost-btn:hover { border-color: #d9d9d3; color: #111111; background: #f0f0ee; }
 .profile {
   display: flex;
   align-items: center;
@@ -957,7 +892,7 @@ defineExpose({ fetchNotes: fetchAll })
   border-radius: 10px;
   transition: background .18s ease;
 }
-.profile:hover { background: #f4f8f6; }
+.profile:hover { background: #f0f0ee; }
 .profile__avatar {
   width: 28px;
   height: 28px;
@@ -965,16 +900,16 @@ defineExpose({ fetchNotes: fetchAll })
   display: grid;
   place-items: center;
   border-radius: 999px;
-  background: #e6f7ec;
-  color: #0f6b46;
+  background: #ececea;
+  color: #3d3d3a;
   font-size: 11px;
   font-weight: 700;
-  box-shadow: inset 0 0 0 1px rgba(16, 185, 129, .22);
+  box-shadow: inset 0 0 0 1px #e5e5e0;
 }
 .profile__meta { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.profile__name { font-size: 11.5px; font-weight: 600; color: #334155; }
+.profile__name { font-size: 11.5px; font-weight: 600; color: #3d3d3a; }
 .profile__sub { font-size: 10px; color: var(--ink-faint); }
-.profile__dot { width: 7px; height: 7px; border-radius: 999px; background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, .16); }
+.profile__dot { width: 7px; height: 7px; border-radius: 999px; background: #8ab8a0; box-shadow: 0 0 0 3px rgba(138, 184, 160, .16); }
 
 /* ---------- content ---------- */
 .library__content {
@@ -993,9 +928,9 @@ defineExpose({ fetchNotes: fetchAll })
   justify-content: space-between;
   gap: 18px;
   padding: 18px 30px 15px;
-  border-bottom: 1px solid rgba(226, 232, 240, .75);
-  background: rgba(255, 255, 255, .72);
-  backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(229, 229, 224, .75);
+  background: rgba(255, 255, 255, .85);
+  backdrop-filter: blur(12px);
 }
 .crumbs {
   display: flex;
@@ -1005,23 +940,23 @@ defineExpose({ fetchNotes: fetchAll })
   font-size: 11px;
   color: var(--ink-faint);
 }
-.crumbs__sep { color: #cbd5e1; }
+.crumbs__sep { color: #d9d9d3; }
 .crumbs__current { color: var(--accent-deep); font-weight: 600; }
 .topbar__heading { display: flex; align-items: baseline; gap: 10px; }
 .topbar__heading h1 {
   margin: 0;
-  font-size: 21px;
-  font-weight: 750;
+  font-size: 24px;
+  font-weight: 700;
   letter-spacing: -.02em;
-  color: #0b1220;
+  color: #111111;
   cursor: pointer;
   user-select: none;
 }
 .pill {
   padding: 2px 8px;
   border-radius: 7px;
-  background: #eef2f5;
-  color: #64748b;
+  background: #eeeeea;
+  color: #6f6f6a;
   font-size: 10.5px;
   font-weight: 600;
   white-space: nowrap;
@@ -1040,22 +975,22 @@ defineExpose({ fetchNotes: fetchAll })
 }
 .search__input {
   width: 220px;
-  height: 36px;
-  padding: 0 48px 0 32px;
-  border: 1px solid var(--line);
-  border-radius: 11px;
-  background: #f8fafc;
-  color: #334155;
+  height: 38px;
+  padding: 0 48px 0 34px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: #f7f7f5;
+  color: #3d3d3a;
   font: inherit;
-  font-size: 12px;
+  font-size: 13.5px;
   outline: none;
-  transition: all .18s ease;
+  transition: background .15s ease, border-color .15s ease, box-shadow .15s ease;
 }
-.search__input::placeholder { color: #a5b0bd; }
+.search__input::placeholder { color: #a3a39d; }
 .search__input:focus {
   background: #fff;
-  border-color: rgba(16, 185, 129, .5);
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, .12);
+  border-color: #111111;
+  box-shadow: 0 0 0 3px rgba(17, 17, 17, .08);
 }
 .search__kbd {
   position: absolute;
@@ -1064,7 +999,7 @@ defineExpose({ fetchNotes: fetchAll })
   border: 1px solid var(--line);
   border-radius: 5px;
   background: #fff;
-  color: #a5b0bd;
+  color: #a3a39d;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 9.5px;
 }
@@ -1074,8 +1009,8 @@ defineExpose({ fetchNotes: fetchAll })
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--line);
-  border-radius: 11px;
-  background: #f1f5f9;
+  border-radius: 999px;
+  background: #f0f0ee;
 }
 .viewtoggle__btn {
   width: 28px;
@@ -1084,32 +1019,32 @@ defineExpose({ fetchNotes: fetchAll })
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: 999px;
   background: transparent;
-  color: #94a3b8;
+  color: #a3a39d;
   cursor: pointer;
   transition: all .18s ease;
 }
 .viewtoggle__btn svg { width: 14px; height: 14px; }
-.viewtoggle__btn:hover { color: #475569; }
-.viewtoggle__btn--active { background: #fff; color: var(--accent-deep); box-shadow: 0 1px 3px rgba(15, 23, 42, .1); }
+.viewtoggle__btn:hover { color: #3d3d3a; }
+.viewtoggle__btn--active { background: #fff; color: #111111; box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
 
 .select { position: relative; display: flex; align-items: center; }
 .select__input {
-  height: 36px;
-  padding: 0 30px 0 11px;
+  height: 38px;
+  padding: 0 30px 0 14px;
   border: 1px solid var(--line);
-  border-radius: 11px;
+  border-radius: 999px;
   background: #fff;
-  color: #475569;
+  color: #3d3d3a;
   font: inherit;
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 550;
   appearance: none;
   cursor: pointer;
   outline: none;
 }
-.select__input:focus { border-color: rgba(16, 185, 129, .5); box-shadow: 0 0 0 3px rgba(16, 185, 129, .1); }
+.select__input:focus { border-color: #111111; box-shadow: 0 0 0 3px rgba(17, 17, 17, .08); }
 .select__chevron {
   position: absolute;
   right: 9px;
@@ -1123,27 +1058,26 @@ defineExpose({ fetchNotes: fetchAll })
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 36px;
-  padding: 0 13px;
+  height: 38px;
+  padding: 0 16px;
   border: 1px solid var(--line);
-  border-radius: 11px;
+  border-radius: 999px;
   background: #fff;
-  color: #475569;
+  color: #3d3d3a;
   font: inherit;
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: all .18s ease;
+  transition: background .15s ease, border-color .15s ease;
 }
 .btn svg { width: 14px; height: 14px; }
-.btn:hover { border-color: #cbd5e1; background: #f8fafc; }
+.btn:hover { border-color: #d9d9d3; background: #f0f0ee; }
 .btn--primary {
   border-color: transparent;
   color: #fff;
-  background: linear-gradient(135deg, var(--accent-deep), #10b981);
-  box-shadow: 0 6px 14px -6px rgba(16, 185, 129, .7);
-}
-.btn--primary:hover { filter: brightness(1.04); background: linear-gradient(135deg, var(--accent-deep), #10b981); }
+  background: #111111;
+  }
+.btn--primary:hover { background: #2b2b28; }
 .btn--primary:active { transform: scale(.98); }
 
 .topbar__mobile { display: none; }
@@ -1153,9 +1087,9 @@ defineExpose({ fetchNotes: fetchAll })
   display: grid;
   place-items: center;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 999px;
   background: #fff;
-  color: #475569;
+  color: #3d3d3a;
   font-size: 14px;
   cursor: pointer;
 }
@@ -1167,7 +1101,7 @@ defineExpose({ fetchNotes: fetchAll })
   padding: 22px 30px 34px;
 }
 .library__scroll::-webkit-scrollbar { width: 6px; }
-.library__scroll::-webkit-scrollbar-thumb { background: #dbe3e8; border-radius: 999px; }
+.library__scroll::-webkit-scrollbar-thumb { background: #d9d9d3; border-radius: 999px; }
 
 .section { margin-bottom: 26px; }
 .section__head {
@@ -1185,7 +1119,7 @@ defineExpose({ fetchNotes: fetchAll })
   font-weight: 700;
   letter-spacing: .07em;
   text-transform: uppercase;
-  color: #64748b;
+  color: #6f6f6a;
 }
 .section__title svg { width: 14px; height: 14px; color: var(--accent-deep); }
 .section__meta { font-size: 10.5px; color: var(--ink-faint); }
@@ -1201,16 +1135,14 @@ defineExpose({ fetchNotes: fetchAll })
   flex-direction: column;
   padding: 15px;
   border: 1px solid var(--line);
-  border-radius: 15px;
+  border-radius: 18px;
   background: #fff;
-  box-shadow: 0 1px 2px rgba(16, 24, 40, .03);
   cursor: pointer;
-  transition: all .2s ease;
+  transition: border-color .15s ease, box-shadow .15s ease;
 }
 .fcard:hover {
-  border-color: rgba(16, 185, 129, .45);
-  box-shadow: 0 12px 24px -12px rgba(16, 185, 129, .35), 0 2px 6px rgba(15, 23, 42, .04);
-  transform: translateY(-1px);
+  border-color: #d9d9d3;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .06);
 }
 .fcard__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 9px; }
 .tag {
@@ -1220,8 +1152,8 @@ defineExpose({ fetchNotes: fetchAll })
   max-width: calc(100% - 30px);
   padding: 3px 8px;
   border-radius: 7px;
-  background: #f6faf8;
-  border: 1px solid rgba(16, 185, 129, .13);
+  background: #f7f7f5;
+  border: 1px solid #e5e5e0;
   font-size: 10px;
   font-weight: 650;
   overflow: hidden;
@@ -1238,24 +1170,24 @@ defineExpose({ fetchNotes: fetchAll })
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: #cbd5e1;
+  color: #d9d9d3;
   cursor: pointer;
   transition: all .18s ease;
 }
 .pin-btn svg { width: 14px; height: 14px; }
-.pin-btn:hover { background: #fff7ed; color: #f59e0b; }
-.pin-btn--on { color: #f59e0b; }
+.pin-btn:hover { background: #f7f3ea; color: #a98f5f; }
+.pin-btn--on { color: #a98f5f; }
 .fcard__title {
   margin: 0;
-  font-size: 13.5px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 650;
   line-height: 1.45;
-  color: #111c2e;
+  color: #111111;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.fcard:hover .fcard__title { color: var(--accent-deep); }
+
 .fcard__desc {
   margin: 5px 0 0;
   font-size: 11px;
@@ -1274,7 +1206,7 @@ defineExpose({ fetchNotes: fetchAll })
   font-size: 10.5px;
   color: var(--ink-faint);
 }
-.fcard__chevron { color: #cbd5e1; transition: transform .18s ease, color .18s ease; }
+.fcard__chevron { color: #d9d9d3; transition: transform .18s ease, color .18s ease; }
 .fcard:hover .fcard__chevron { transform: translateX(2px); color: var(--accent-deep); }
 
 .note-grid {
@@ -1291,21 +1223,19 @@ defineExpose({ fetchNotes: fetchAll })
   min-height: 168px;
   padding: 15px;
   border: 1px solid var(--line);
-  border-radius: 15px;
+  border-radius: 18px;
   background: #fff;
-  box-shadow: 0 1px 2px rgba(16, 24, 40, .03);
   cursor: pointer;
-  transition: all .2s ease;
+  transition: border-color .15s ease, box-shadow .15s ease;
 }
 .note-card:hover {
-  border-color: rgba(16, 185, 129, .45);
-  box-shadow: 0 14px 26px -14px rgba(16, 185, 129, .38), 0 2px 6px rgba(15, 23, 42, .04);
-  transform: translateY(-1px);
+  border-color: #d9d9d3;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .06);
 }
 .note-card--selected {
   border-color: var(--accent);
-  background: #f4fdf7;
-  box-shadow: 0 0 0 2px rgba(81, 191, 111, .22);
+  background: #f7f7f5;
+  box-shadow: 0 0 0 2px rgba(17, 17, 17, .22);
 }
 .note-card__top { display: flex; align-items: center; gap: 8px; }
 .note-card__icon {
@@ -1315,8 +1245,8 @@ defineExpose({ fetchNotes: fetchAll })
   display: grid;
   place-items: center;
   border-radius: 9px;
-  background: linear-gradient(140deg, #eaf9ef, #f4fbf6);
-  border: 1px solid rgba(16, 185, 129, .16);
+  background: #f7f7f5;
+  border: 1px solid #e5e5e0;
   color: var(--accent-deep);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 10.5px;
@@ -1341,27 +1271,27 @@ defineExpose({ fetchNotes: fetchAll })
   padding: 0 5px;
   border: 0;
   border-radius: 6px;
-  background: #f4f7f9;
-  color: #64748b;
+  background: #f0f0ee;
+  color: #6f6f6a;
   font: inherit;
   font-size: 9.5px;
   cursor: pointer;
   transition: all .16s ease;
 }
 .note-card__menu button svg { width: 12px; height: 12px; }
-.note-card__menu button:hover { background: #e9f8ee; color: var(--accent-deep); }
-.note-card__menu button.on { color: #f59e0b; background: #fff7ed; }
+.note-card__menu button:hover { background: #ececea; color: #111111; }
+.note-card__menu button.on { color: #a98f5f; background: #f7f3ea; }
 .note-card h2 {
   margin: 13px 0 5px;
-  font-size: 13.5px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 650;
   line-height: 1.45;
-  color: #111c2e;
+  color: #111111;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.note-card:hover h2 { color: var(--accent-deep); }
+
 .note-card > p { margin: 0; font-size: 11px; color: var(--ink-faint); }
 .note-card footer {
   display: flex;
@@ -1378,7 +1308,7 @@ defineExpose({ fetchNotes: fetchAll })
   max-width: 55%;
   padding: 3px 7px;
   border-radius: 999px;
-  background: #f5f8f6;
+  background: #f0f0ee;
   font-size: 9.5px;
   font-weight: 650;
   overflow: hidden;
@@ -1422,7 +1352,7 @@ defineExpose({ fetchNotes: fetchAll })
   color: var(--ink-faint);
   font-size: 12px;
 }
-.library__empty strong { color: #475569; font-size: 16px; font-weight: 700; }
+.library__empty strong { color: #3d3d3a; font-size: 16px; font-weight: 700; }
 
 .library__multiselect {
   display: flex;
@@ -1434,10 +1364,10 @@ defineExpose({ fetchNotes: fetchAll })
   border: 1px solid var(--line);
   border-radius: 12px;
   background: #fff;
-  box-shadow: 0 2px 10px rgba(15, 23, 42, .05);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .05);
   user-select: none;
 }
-.library__multiselect-info { color: #475569; font-size: 12px; }
+.library__multiselect-info { color: #3d3d3a; font-size: 12px; }
 .library__multiselect-info strong { color: var(--accent-deep); font-weight: 700; }
 .library__multiselect-actions { display: flex; gap: 7px; }
 .library__multiselect-button {
@@ -1445,16 +1375,16 @@ defineExpose({ fetchNotes: fetchAll })
   border: 1px solid var(--line);
   border-radius: 9px;
   background: #fff;
-  color: #475569;
+  color: #3d3d3a;
   font: inherit;
   font-size: 11.5px;
   cursor: pointer;
   transition: all .18s ease;
 }
-.library__multiselect-button:hover { border-color: rgba(16, 185, 129, .5); color: var(--accent-deep); }
-.library__multiselect-button--danger { border-color: #fecaca; color: #dc2626; }
-.library__multiselect-button--danger:hover { background: #fef2f2; border-color: #dc2626; }
-.library__multiselect-button--cancel { color: #64748b; }
+.library__multiselect-button:hover { border-color: #d9d9d3; color: #111111; background: #f0f0ee; }
+.library__multiselect-button--danger { border-color: #f5d6d2; color: #d92d20; }
+.library__multiselect-button--danger:hover { background: #fef3f2; border-color: #d92d20; }
+.library__multiselect-button--cancel { color: #6f6f6a; }
 
 .library__mobile-categories { display: none; }
 
@@ -1502,15 +1432,15 @@ defineExpose({ fetchNotes: fetchAll })
     border: 1px solid var(--line);
     border-radius: 999px;
     background: #fff;
-    color: #64748b;
+    color: #6f6f6a;
     font: inherit;
     font-size: 11.5px;
     user-select: none;
   }
   .library__mobile-categories button.active {
-    border-color: rgba(16, 185, 129, .55);
-    background: var(--accent-wash);
-    color: #047857;
+    border-color: #111111;
+    background: #111111;
+    color: #ffffff;
     font-weight: 600;
   }
   .note-grid { grid-template-columns: 1fr; gap: 10px; }
@@ -1522,5 +1452,181 @@ defineExpose({ fetchNotes: fetchAll })
   .library__multiselect { flex-direction: column; align-items: stretch; }
   .library__multiselect-actions { justify-content: space-between; }
   .library__multiselect-button { flex: 1; }
+}
+
+/* ===== 五区布局：文件夹栏 220 + 笔记列表栏 320 ===== */
+.library {
+  display: grid;
+  grid-template-columns: 220px 320px;
+  width: 540px;
+  flex: 0 0 540px;
+  height: 100%;
+}
+.library__categories {
+  width: auto;
+  flex: none;
+  padding: 20px 14px 14px;
+  background: #f7f7f5;
+}
+.brand { padding: 2px 8px 14px; border-bottom: 0; }
+.brand__name { font-size: 24px; font-weight: 700; letter-spacing: -.02em; cursor: pointer; }
+.new-note-btn {
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  width: 100%; height: 42px; margin-bottom: 12px;
+  border: 0; border-radius: 999px; background: #111111; color: #fff;
+  font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  transition: background .15s ease;
+}
+.new-note-btn svg { width: 15px; height: 15px; }
+.new-note-btn:hover { background: #2b2b28; }
+.search--side { margin-bottom: 14px; }
+.search--side .search__input { width: 100%; background: #efefec; }
+.nav { padding-top: 2px; }
+.library__content { background: #ffffff; border-right: 1px solid var(--line); min-width: 0; }
+.topbar { align-items: center; padding: 14px 18px 12px; background: #ffffff; backdrop-filter: none; }
+.topbar__heading h1 { font-size: 17px; }
+.topbar__actions { flex-wrap: nowrap; }
+.select__input { height: 34px; font-size: 12.5px; border-color: transparent; background: #f7f7f5; }
+.icon-btn svg { width: 16px; height: 16px; }
+.library__scroll { padding: 4px 10px 24px; }
+.section { margin-bottom: 0; }
+.note-rows { display: flex; flex-direction: column; gap: 0; }
+.note-row {
+  position: relative;
+  padding: 14px 12px 13px;
+  border-bottom: 1px solid var(--line-soft);
+  border-radius: 12px;
+  cursor: pointer;
+  transition: background .13s ease;
+}
+.note-row:hover { background: #f7f7f5; }
+.note-row--active { background: #f0f0ee; }
+.note-row--checked { background: #f0f0ee; box-shadow: inset 0 0 0 1px #d9d9d3; }
+.note-row__head { display: flex; align-items: flex-start; gap: 8px; }
+.note-row h2 {
+  flex: 1; min-width: 0; margin: 0;
+  font-size: 15px; font-weight: 650; line-height: 1.45; color: #111111;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.note-row__pin { flex: 0 0 auto; color: #111111; margin-top: 2px; }
+.note-row__pin svg { width: 13px; height: 13px; display: block; }
+.note-row__desc {
+  margin: 4px 0 0; font-size: 12.5px; line-height: 1.55; color: #6f6f6a;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.note-row__foot {
+  display: flex; align-items: center; gap: 5px;
+  margin-top: 8px; font-size: 11.5px; color: #a3a39d;
+  font-variant-numeric: tabular-nums;
+}
+.note-row__dot { color: #d9d9d3; }
+.note-row__menu { display: flex; gap: 2px; margin-left: auto; opacity: 0; transition: opacity .14s ease; }
+.note-row:hover .note-row__menu, .note-row--active .note-row__menu { opacity: 1; }
+.note-row__menu button {
+  padding: 2px 7px; border: 0; border-radius: 999px; background: #ececea;
+  color: #6f6f6a; font: inherit; font-size: 10.5px; cursor: pointer;
+}
+.note-row__menu button:hover { background: #e0e0da; color: #111111; }
+.note-row__menu button.on { background: #111111; color: #fff; }
+.note-row__checkbox { position: absolute; top: 14px; right: 12px; z-index: 2; }
+.note-row__checkbox input { width: 16px; height: 16px; accent-color: #111111; cursor: pointer; }
+.library__mobile-search { display: none; }
+
+@media (max-width: 1180px) {
+  .library { grid-template-columns: 200px 280px; width: 480px; flex-basis: 480px; }
+}
+@media (max-width: 768px) {
+  .library { display: block; width: 100%; flex: none; overflow-y: auto; }
+  .library__categories { display: none; }
+  .library__content { border-right: 0; min-height: 100%; }
+  .topbar { display: flex; padding: 14px 16px 10px; }
+  .topbar__heading h1 { font-size: 22px; }
+  .topbar__actions { display: none; }
+  .topbar__mobile { display: flex; gap: 8px; }
+  .library__mobile-search { display: block; padding: 4px 16px 2px; }
+  .library__mobile-search .search__input { width: 100%; background: #efefec; }
+  .library__scroll { padding: 4px 8px 90px; overflow: visible; }
+  .note-row__menu { opacity: 1; }
+}
+
+/* ===== 布局精修（2026-12-31）：对齐/间距/单行 meta ===== */
+.library { grid-template-columns: 232px 340px; width: 572px; flex-basis: 572px; }
+
+/* 文件夹栏：固定头尾，分类区独立滚动 */
+.library__categories { padding: 20px 12px 12px; overflow: hidden; }
+.brand { padding: 2px 10px 16px; }
+.new-note-btn { height: 40px; margin-bottom: 10px; font-size: 13.5px; }
+.search--side { margin-bottom: 12px; }
+.search--side .search__input { height: 36px; }
+.nav { padding-top: 0; margin-bottom: 4px; }
+.nav__item, .cats__item {
+  height: 36px; margin: 1px 0; padding: 0 10px;
+  border: 0; border-radius: 8px; font-size: 13.5px; gap: 10px;
+}
+.nav__icon { width: 18px; height: 18px; flex-basis: 18px; background: transparent; border-radius: 0; color: #8a8a84; }
+.nav__item--active .nav__icon { background: transparent; color: #111111; }
+.nav__icon svg { width: 18px; height: 18px; }
+.nav__count, .cats__count {
+  min-width: 20px; padding: 0; background: transparent; border-radius: 0;
+  color: #a3a39d; font-size: 12px; font-weight: 500; text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.cats { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: 0; }
+.cats__head { padding: 12px 4px 6px 10px; }
+.cats__head-label { padding: 0; font-size: 12px; letter-spacing: .04em; }
+.cats__add { width: 24px; height: 24px; border: 0; border-radius: 6px; color: #8a8a84; }
+.cats__add:hover { background: #efefec; color: #111111; }
+.cats__list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding-bottom: 4px; }
+.cats__dot { margin: 0 6px 0 5px; }
+.storage {
+  flex-shrink: 0; margin-top: 10px; padding: 11px 10px 2px;
+  border: 0; border-top: 1px solid var(--line-soft); border-radius: 0; background: transparent;
+}
+.storage__row { font-size: 12px; flex-wrap: nowrap; white-space: nowrap; }
+.storage__value { font-size: 12px; }
+
+/* 列表栏顶部 */
+.topbar { padding: 15px 20px 12px; }
+.topbar__heading { gap: 8px; align-items: center; }
+.pill { padding: 0; background: transparent; color: #a3a39d; font-size: 12.5px; font-weight: 500; }
+.topbar__actions { gap: 2px; }
+.select__input {
+  height: 32px; padding: 0 22px 0 9px; border-color: transparent; border-radius: 8px;
+  background: transparent; color: #6f6f6a; font-size: 13px; font-weight: 500;
+}
+.select__input:hover { background: #f7f7f5; color: #111111; }
+.select__chevron { right: 7px; width: 12px; height: 12px; }
+.icon-btn { width: 32px; height: 32px; border-color: transparent; background: transparent; color: #6f6f6a; }
+.icon-btn:hover { background: #f7f7f5; color: #111111; }
+
+/* 笔记条目：分隔线列表，meta 单行 */
+.library__scroll { padding: 0 0 28px; }
+.note-row { padding: 16px 20px 14px; border-radius: 0; border-bottom: 1px solid #eeeeea; }
+.note-row:hover { background: #fafaf9; }
+.note-row--active, .note-row--checked { background: #f0f0ee; }
+.note-row__desc { margin-top: 5px; font-size: 13px; line-height: 1.55; }
+.note-row__foot { margin-top: 9px; flex-wrap: nowrap; white-space: nowrap; min-height: 18px; }
+.note-row__foot time { flex: 0 0 auto; }
+.note-row__cat { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.note-row__menu {
+  position: absolute; right: 14px; bottom: 9px; margin-left: 0;
+  padding: 2px; border-radius: 999px; background: #ffffff;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, .08), inset 0 0 0 1px #eeeeea;
+  opacity: 0; pointer-events: none; transition: opacity .14s ease;
+}
+.note-row:hover .note-row__menu, .note-row--active .note-row__menu { opacity: 1; pointer-events: auto; }
+.note-row__checkbox { top: 16px; right: 20px; }
+.note-row--checked .note-row__head { padding-right: 26px; }
+.library__scroll::-webkit-scrollbar, .cats__list::-webkit-scrollbar { width: 5px; }
+.library__scroll::-webkit-scrollbar-thumb, .cats__list::-webkit-scrollbar-thumb { background: #dcdcd6; border-radius: 999px; }
+.library__scroll::-webkit-scrollbar-track, .cats__list::-webkit-scrollbar-track { background: transparent; }
+
+@media (max-width: 1180px) {
+  .library { grid-template-columns: 208px 300px; width: 508px; flex-basis: 508px; }
+}
+@media (max-width: 768px) {
+  .library__scroll { padding: 0 0 90px; }
+  .note-row { padding: 15px 16px 13px; }
+  .note-row__menu { opacity: 1; pointer-events: auto; }
 }
 </style>
