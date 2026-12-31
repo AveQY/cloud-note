@@ -8,7 +8,7 @@ import {
 import { join, extname, dirname } from 'path'
 import { fileURLToPath } from 'url'
 import multer from 'multer'
-import archiver from 'archiver'
+import { ZipArchive } from 'archiver'
 import crypto from 'crypto'
 
 const __filename = fileURLToPath(import.meta.url)
@@ -937,7 +937,7 @@ app.get('/api/backup', (req, res) => {
       return res.status(400).json({ error: '无效的备份类型' })
     }
     const dirs = ensureUserDirs(userId)
-    const zip = archiver('zip', { zlib: { level: 9 } })
+    const zip = new ZipArchive({ zlib: { level: 9 } })
     zip.on('error', (err) => {
       console.error('Archiver error:', err)
       if (!res.headersSent) res.status(500).json({ error: '备份失败：' + err.message })
